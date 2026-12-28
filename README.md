@@ -37,7 +37,7 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 
 Grundumsatz × Berufsfaktor + Sport des Tages + Überschuss oder − Defizit
 
-- **Grundumsatz:** Formel der [DGE](https://www.dge.de/fileadmin/dok/gesunde-ernaehrung/faq/DGE-FAQ-Energie-2015.pdf) aus Gewicht (Schnitt der letzten sieben Tage), Alter und Geschlecht. Beides kommt aus der Tabelle `athleten`.
+- **Grundumsatz:** Formel der [DGE](https://www.dge.de/fileadmin/dok/gesunde-ernaehrung/faq/DGE-FAQ-Energie-2015.pdf) aus Gewicht (Schnitt der letzten sieben Tage), Alter und Geschlecht. Die letzten beiden kommen aus der Tabelle `athleten`.
 - **Sport:** Läufe mit 1 kcal je kg und km. Für heute und kommende Tage zählt der Laufplan, bis der Lauf eingetragen ist. Dazu ein fester Wert je Krafttraining und Aktivitäten von Hand.
 - **Ziele:** Halten, Abnehmen (0,5 % Körpergewicht je Woche, 7.700 kcal je kg), Muskelaufbau (350 kcal mehr) und Wettkampf (an harten Lauftagen mehr Kohlenhydrate). Das sind Startwerte und lassen sich ändern.
 - **Grenzen:** nie unter dem Grundumsatz, Warnung ab 1 % Körpergewicht je Woche.
