@@ -79,6 +79,8 @@ PYTHONPATH=~/GitHub/llm_adapter caffeinate -i uv run --python 3.13 python -m gen
 
 `caffeinate -i` hält den Mac wach, solange das Programm läuft. Der Bericht liegt danach als `kalorien-probelauf.md` im Benutzerordner. Er wird nach jedem Tag gespeichert.
 
+Das Terminal zeigt jeden Versuch und wie lange das Modell je Schritt gebraucht hat. Ein Schritt dauert höchstens rund drei Minuten: Nach 6.000 Token bricht das Programm die Antwort ab und versucht es neu.
+
 ### Eigener Plan
 
 ```shell

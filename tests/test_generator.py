@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from generator import bericht
 from generator.bibliothek import Bibliothek, Lebensmittel
-from generator.gerichte import lies_regeln, plane
+from generator.gerichte import Unbrauchbar, lies_regeln, plane
 from generator.mengen import abweichungen, gemuese, passe_an, summe, teile_auf
 from generator.nogos import NoGos
 
@@ -30,9 +30,14 @@ class Modell:
     def __call__(self, anweisung, text, temperatur):
         if anweisung.startswith("Zu jeder Zutat"):
             self.zuordnungen.append(text)
-            return self.wahl
+            return self.gib(self.wahl)
         self.fragen.append(text)
-        return self.antworten.pop(0)
+        return self.gib(self.antworten.pop(0))
+
+    def gib(self, antwort):
+        if isinstance(antwort, Exception):
+            raise antwort
+        return antwort
 
 
 def abendessen(modell, bibliothek=BIB, ziel=ZIEL, **wuensche):
@@ -146,6 +151,17 @@ class Ablauf(unittest.TestCase):
         modell = Modell({"name": "Nichts"}, gericht(), gericht(Brokkoli=100), GUT)
         e, _ = abendessen(modell)
         self.assertEqual((e["stand"], len(e["fehlversuche"]), len(modell.antworten)), ("gescheitert", 3, 1))
+
+    def test_abgebrochene_antwort_ist_nur_ein_fehlversuch(self):
+        abbruch = Unbrauchbar("Die Antwort war nach 6000 Token nicht fertig.")
+        for modell in (Modell(abbruch, GUT), Modell(gericht(Putenbrustfilet=150), GUT, wahl=abbruch)):
+            e, _ = abendessen(modell)
+            self.assertEqual((e["stand"], e["fehlversuche"]), ("fertig", [str(abbruch)]))
+
+    def test_meldet_jeden_versuch(self):
+        meldungen = []
+        plane(ZIEL, ["abend"], ["abend"], {}, regeln=REGELN, bibliothek=BIB, frage=Modell({"name": "Nichts"}, GUT), melde=meldungen.append)
+        self.assertEqual(meldungen, ["Abendessen, Versuch 1", "Nicht brauchbar: Die Antwort hatte nicht die verlangte Form.", "Abendessen, Versuch 2"])
 
     def test_ganzer_tag_gleicht_aus_und_ein_fehlschlag_nimmt_den_anderen_nichts_weg(self):
         tag = {n: w * 100 / 35 for n, w in ZIEL.items()}

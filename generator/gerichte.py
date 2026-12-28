@@ -44,12 +44,13 @@ def lies_regeln(datei=REGELN):
         return tomllib.load(inhalt)
 
 
-def plane(rest, mahlzeiten, offen, wuensche, *, regeln, bibliothek, frage):
+def plane(rest, mahlzeiten, offen, wuensche, *, regeln, bibliothek, frage, melde=lambda text: None):
     """Plant die mahlzeiten und gibt je Mahlzeit ein Ergebnis zurück, dazu Hinweise.
 
     rest: was vom Tagesziel noch übrig ist, offen: alle Mahlzeiten, die sich das teilen.
     wuensche: {"gern", "nicht", "kochzeit_min"} wie in der App.
     frage(anweisung, text, temperatur) stellt dem Modell eine Aufgabe und gibt sein JSON zurück.
+    melde(text) erfährt, welcher Versuch gerade läuft und warum einer nicht brauchbar war.
     """
     nogos = NoGos(wuensche.get("nicht") or "", regeln, bibliothek)
     hinweise = [f"Das No-Go „{n}“ kennt die Bibliothek nicht. Geprüft wird nur, ob eine Zutat so heißt." for n in nogos.unbekannt]
@@ -57,7 +58,7 @@ def plane(rest, mahlzeiten, offen, wuensche, *, regeln, bibliothek, frage):
     for mahlzeit in mahlzeiten:
         ziel = teile_auf(rest, mahlzeit, offen, regeln)
         andere = [e["name"] for e in ergebnisse if e.get("name")]
-        e = _plane_mahlzeit(mahlzeit, ziel, wuensche, andere, nogos, regeln, bibliothek, frage)
+        e = _plane_mahlzeit(mahlzeit, ziel, wuensche, andere, nogos, regeln, bibliothek, frage, melde)
         ergebnisse.append(e)
         # Was ein Gericht zu viel oder zu wenig hat, gleichen die nächsten aus. Ohne fertige Mengen bleibt sein Anteil frei.
         verbraucht = e["werte"] if e["stand"] == "fertig" else ziel
@@ -66,9 +67,10 @@ def plane(rest, mahlzeiten, offen, wuensche, *, regeln, bibliothek, frage):
     return ergebnisse, hinweise
 
 
-def _plane_mahlzeit(mahlzeit, ziel, wuensche, andere, nogos, regeln, bibliothek, frage):
+def _plane_mahlzeit(mahlzeit, ziel, wuensche, andere, nogos, regeln, bibliothek, frage, melde):
     gruende, bisher = [], None
-    for _ in range(1 + NACHBESSERUNGEN):
+    for versuch in range(1, 2 + NACHBESSERUNGEN):
+        melde(f"{MAHLZEITEN[mahlzeit]}, Versuch {versuch}")
         try:
             gericht = _erfinde(mahlzeit, ziel, wuensche, andere, gruende[-1:], bisher, regeln, frage)
             for name in [*(z["name"] for z in gericht["zutaten"]), *gericht["gewuerze"]]:
@@ -77,6 +79,7 @@ def _plane_mahlzeit(mahlzeit, ziel, wuensche, andere, nogos, regeln, bibliothek,
             return {"mahlzeit": mahlzeit, "ziel": ziel, "fehlversuche": gruende, **fertig}
         except Unbrauchbar as problem:
             gruende.append(str(problem))
+            melde(f"Nicht brauchbar: {problem}")
             bisher = problem.bisher
     return {"mahlzeit": mahlzeit, "ziel": ziel, "fehlversuche": gruende, "stand": "gescheitert"}
 
