@@ -32,6 +32,8 @@ def passe_an(zutaten, ziel, regeln, gemuese_noetig=0):
     grenzen = [
         (g * (max(klein, noetig) if gemuese([(l, g)], regeln) else klein), g * gross) for l, g in zutaten
     ]
+    hoechstens = regeln["gemuese_hoechstens"]
+    grenzen = [(min(a, hoechstens), min(b, hoechstens)) if gemuese([z], regeln) else (a, b) for z, (a, b) in zip(zutaten, grenzen)]
     # Abweichungen zählen gemessen an der erlaubten Genauigkeit.
     spielraum = {n: ziel[n] * regeln["genauigkeit"][n] / 100 for n in MAKROS}
     mengen = [min(max(g, a), b) for (_, g), (a, b) in zip(zutaten, grenzen)]
