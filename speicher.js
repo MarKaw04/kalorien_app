@@ -47,6 +47,9 @@ export const speichereGericht = (db, { id, name, gewicht_g, zutaten }) => hole(d
   g_id: id, g_name: name, g_gewicht: gewicht_g, g_zutaten: zutaten.map((z) => ({ ...verweis(z), gramm: z.gramm })) }));
 export const loescheGericht = (db, id) => hole(db.from('essen_gerichte').delete().eq('id', id));
 
+// Feedback beider Apps liegt in der Tabelle der Kraft-App.
+export const speichereFeedback = (db, feedback) => hole(db.from('kraft_feedback').insert(feedback));
+
 // --- Tagesziel
 const ZIEL = 'id,ab,art,beruf,kraft_kcal,tempo_prozent,kcal_plus,eiweiss_je_kg,fett_prozent,fett_prozent_hart,zielgewicht_kg,bis';
 export async function ladeEinstellungen(db) {

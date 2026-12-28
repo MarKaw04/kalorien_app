@@ -42,7 +42,7 @@ dd{margin:0;font:700 24px/28px "Barlow Condensed",sans-serif}
 footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}footer a{color:inherit}
 .grau{height:56px;border-radius:12px;margin-bottom:8px;background:var(--line)}
 /* Kopf, Leiste unten und Menü */
-.titel{display:flex;gap:12px;align-items:center}
+.titel{display:flex;gap:12px;align-items:center}.titel>div{flex:1}
 .rund{flex:none;width:44px;padding:0;display:grid;place-items:center}
 svg{stroke:currentColor;fill:none;stroke-width:2.5}svg.voll{fill:currentColor;stroke:none}
 .datum{position:relative;flex:1;margin:0;text-align:center;border:1.5px solid var(--edge);border-radius:10px;background:var(--field);min-height:44px;display:flex;flex-direction:column;justify-content:center;line-height:20px}
@@ -92,8 +92,9 @@ form>label:first-child,.feldknopf label{margin-top:0}.abstand{margin-top:24px}
 .rot:empty{display:none}
 dialog{border:0;border-radius:16px;padding:20px;background:var(--bg);color:var(--ink);width:min(360px,calc(100vw - 32px))}dialog::backdrop{background:#0009}
 dialog p{margin-top:4px}dialog p:not(.rot){color:var(--soft)}dialog .reihe{margin-top:20px}dialog .reihe button{flex:1}
+dialog form{margin-top:16px}.fertig:disabled{opacity:1}.fertig svg{width:14px;height:14px}
 button.loeschen{background:#c71f2a;border-color:#c71f2a;color:#fff}
-@media(max-width:359px){.wahl{gap:4px}.wahl button{padding:0}}
+@media(max-width:359px){header .reihe{gap:4px}.wahl{gap:4px}.wahl button{padding:0}}
 /* Bewegung: kurz, nur als Rückmeldung, und nie, wenn das Gerät auf weniger Bewegung gestellt ist */
 @media(prefers-reduced-motion:no-preference){
 button{transition:transform .1s ease-out}button:active:not(:disabled){transform:scale(.97)}
