@@ -4,7 +4,7 @@ Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Man trägt ein,
 
 ## Einrichten
 
-1. Die App nutzt Datenbank und Anmeldung der [Kraft-App](https://github.com/MarKaw04/kraft_app). Dort muss alles eingerichtet sein. Dann `datenbank/tabellen.sql` und danach `datenbank/ziele.sql` je einmal im SQL Editor von Supabase ausführen.
+1. Die App nutzt Datenbank und Anmeldung der [Kraft-App](https://github.com/MarKaw04/kraft_app). Dort muss alles eingerichtet sein. Dann `datenbank/tabellen.sql` danach `datenbank/ziele.sql` und zuletzt `datenbank/zieltempo.sql` je einmal im SQL Editor von Supabase ausführen.
 2. Das Repository öffentlich schalten: „Settings“, „General“, ganz unten „Change visibility“.
 3. Unter „Settings“, „Pages“ den Branch `main` veröffentlichen.
 4. Die Seite auf dem Handy in Chrome öffnen, mit dem Konto der Kraft-App anmelden und über das Menü zum Startbildschirm hinzufügen.
@@ -24,6 +24,7 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 | `ziel.js` | rechnet das Tagesziel aus |
 | `datenbank/tabellen.sql` | Tabellen für Einträge, Lebensmittel und Gerichte, mit Zugriffsregeln |
 | `datenbank/ziele.sql` | Tabellen für Ziele, Sport und Vorlieben, dazu Lesezugriff auf Läufe, Laufplan und Athletenprofil |
+| `datenbank/zieltempo.sql` | ergänzt die Ziele um kg pro Woche und die Dauer des Krafttrainings |
 | `app.js`, `stil.css` | Bildschirm und Bedienung |
 | `einstellungen.js` | Adresse und Publishable key von Supabase, beide dürfen bekannt sein |
 | `daten/lebensmittel.json` | Grundlebensmittel, je Zeile Code, Name, kcal, Eiweiß, Kohlenhydrate, Fett, Ballaststoffe je 100 g |
@@ -40,12 +41,18 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 Grundumsatz × Berufsfaktor + Sport des Tages + Überschuss oder − Defizit
 
 - **Grundumsatz:** Formel der [DGE](https://www.dge.de/fileadmin/dok/gesunde-ernaehrung/faq/DGE-FAQ-Energie-2015.pdf) aus Gewicht (Schnitt der letzten sieben Tage), Alter und Geschlecht. Die letzten beiden kommen aus der Tabelle `athleten`.
-- **Sport:** Läufe mit 1 kcal je kg und km. Für heute und kommende Tage zählt der Laufplan, bis der Lauf eingetragen ist. Dazu ein fester Wert je Krafttraining und Aktivitäten von Hand.
-- **Ziele:** Halten, Abnehmen (0,5 % Körpergewicht je Woche, 7.700 kcal je kg), Muskelaufbau (350 kcal mehr) und Wettkampf (an harten Lauftagen mehr Kohlenhydrate). Das sind Startwerte und lassen sich ändern.
+- **Sport:** Läufe mit 1 kcal je kg und km. Für heute und kommende Tage zählt der Laufplan, bis der Lauf eingetragen ist. Krafttraining zählt mit 2,5 kcal je kg und Stunde, die Dauer steht beim Ziel. Dazu Aktivitäten von Hand.
+- **Ziele:** Halten, Abnehmen (Startwert 0,5 % Körpergewicht je Woche), Muskelaufbau (0,3 kg je Woche) und Wettkampfvorbereitung (an harten und langen Lauftagen mehr Kohlenhydrate). 1 kg entspricht 7.700 kcal. Alle Startwerte lassen sich ändern.
 - **Grenzen:** nie unter dem Grundumsatz, Warnung ab 1 % Körpergewicht je Woche.
 - **Alte Tage:** Ziel und Beruf gelten ab einem Datum. Frühere Tage behalten ihr altes Ziel.
 
-Laufformel, Kraftwert, Fettanteile und Untergrenze sind Annahmen, keine Messwerte.
+Woher die Startwerte kommen:
+
+- Eiweiß: 1,8 g je kg [im Ausdauersport](https://pmc.ncbi.nlm.nih.gov/articles/PMC12152099/), 2,2 bis 3 g [beim Abnehmen](https://pmc.ncbi.nlm.nih.gov/articles/PMC8471721), 1,6 bis 2,2 g [beim Muskelaufbau](https://pmc.ncbi.nlm.nih.gov/articles/PMC6710320).
+- Fett: 30 % ist der [Richtwert der DGE](https://www.dge.de/wissenschaft/referenzwerte/fett-essenzielle-fettsaeuren/). Die 25 % an harten Lauftagen sind eine Annahme.
+- Krafttraining: 3,5 MET aus dem [Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise), davon 1 MET für den Ruheverbrauch abgezogen. Sehr schweres Training verbraucht mehr.
+
+Laufformel und Untergrenze sind Annahmen, keine Messwerte.
 
 ## Grundlebensmittel
 

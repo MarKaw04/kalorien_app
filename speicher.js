@@ -51,7 +51,7 @@ export const loescheGericht = (db, id) => hole(db.from('essen_gerichte').delete(
 export const speichereFeedback = (db, feedback) => hole(db.from('kraft_feedback').insert(feedback));
 
 // --- Tagesziel
-const ZIEL = 'id,ab,art,beruf,kraft_kcal,tempo_prozent,kcal_plus,eiweiss_je_kg,fett_prozent,fett_prozent_hart,zielgewicht_kg,bis';
+const ZIEL = 'id,ab,art,beruf,kraft_minuten,kg_je_woche,eiweiss_je_kg,fett_prozent,fett_prozent_hart';
 export async function ladeEinstellungen(db) {
   const [athlet, ziele, vorlieben] = await Promise.all([
     hole(db.from('athleten').select('geburtsdatum,geschlecht').limit(1)),
