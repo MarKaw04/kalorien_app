@@ -1,10 +1,10 @@
 # Kalorien-App
 
-Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Heute lässt sich ein Lebensmittel suchen und auf Gramm umrechnen. Eintragen, Barcode-Scan und Tagesziel folgen in den [Tickets](https://github.com/MarKaw04/kalorien_app/issues).
+Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Man trägt ein, was man gegessen hat, legt eigene Lebensmittel an und stellt Gerichte zusammen. Barcode-Scan und Tagesziel folgen in den [Tickets](https://github.com/MarKaw04/kalorien_app/issues).
 
 ## Einrichten
 
-1. Die App nutzt Datenbank und Anmeldung der [Kraft-App](https://github.com/MarKaw04/kraft_app). Dort muss alles eingerichtet sein, hier kommt kein SQL dazu.
+1. Die App nutzt Datenbank und Anmeldung der [Kraft-App](https://github.com/MarKaw04/kraft_app). Dort muss alles eingerichtet sein. Dann `datenbank/tabellen.sql` einmal im SQL Editor von Supabase ausführen.
 2. Das Repository öffentlich schalten: „Settings“, „General“, ganz unten „Change visibility“.
 3. Unter „Settings“, „Pages“ den Branch `main` veröffentlichen.
 4. Die Seite auf dem Handy in Chrome öffnen, mit dem Konto der Kraft-App anmelden und über das Menü zum Startbildschirm hinzufügen.
@@ -16,10 +16,19 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 | Datei | Aufgabe |
 |---|---|
 | `lebensmittel.js` | sucht und rechnet auf Gramm um |
+| `rechnen.js` | Summen für Tage und Gerichte |
+| `speicher.js` | liest und schreibt in Supabase |
+| `datenbank/tabellen.sql` | die vier Tabellen mit Zugriffsregeln |
 | `app.js`, `stil.css` | Bildschirm und Bedienung |
 | `einstellungen.js` | Adresse und Publishable key von Supabase, beide dürfen bekannt sein |
 | `daten/lebensmittel.json` | Grundlebensmittel, je Zeile Code, Name, kcal, Eiweiß, Kohlenhydrate, Fett, Ballaststoffe je 100 g |
 | `werkzeug/bls_umwandeln.py` | erzeugt diese Datei aus der Excel-Datei |
+
+## So rechnet die App
+
+- **Einträge** speichern die Nährwerte der gegessenen Menge. Ändert sich ein Lebensmittel später, bleiben alte Tage richtig.
+- **Gerichte** teilen die Summe der Zutaten durch das Gewicht nach dem Kochen. 400 g von 1.200 g sind also genau ein Drittel. Ohne dieses Gewicht zählt die Summe der Zutaten.
+- **Fehlende Werte** zählen nicht als 0. Die Tagesübersicht sagt, welche Angabe bei welchem Lebensmittel fehlt.
 
 ## Grundlebensmittel
 

@@ -1,106 +1,414 @@
 // Bildschirm und Bedienung. Jede Ansicht ist eine Funktion, die HTML liefert. Knöpfe tragen data-tu="Name der Aktion".
 import * as L from './lebensmittel.js';
+import * as R from './rechnen.js';
+import * as S from './speicher.js';
 import { ADRESSE, SCHLUESSEL } from './einstellungen.js';
 
 const TREFFER = 40; // so viele Treffer stehen höchstens da
+const ZULETZT = 10; // so viele Lebensmittel stehen unter „Zuletzt gegessen“
+const WARTEZEIT = 15000; // Millisekunden, danach gilt eine Anfrage als gescheitert
+const MAHLZEITEN = [['fruehstueck', 'Frühstück'], ['mittag', 'Mittag'], ['abend', 'Abend'], ['snack', 'Snacks']];
 const MAKROS = [['eiweiss', 'Eiweiß'], ['kohlenhydrate', 'Kohlenhydrate'], ['fett', 'Fett']];
+const FELDER = [['kcal', 'Kalorien', 'kcal', 900], ['eiweiss', 'Eiweiß', 'g', 100], ['kohlenhydrate', 'Kohlenhydrate', 'g', 100], ['fett', 'Fett', 'g', 100], ['ballaststoffe', 'Ballaststoffe', 'g', 100], ['portion_g', 'Eine Portion', 'g', 5000]];
 
-const db = window.supabase.createClient(ADRESSE, SCHLUESSEL);
-let liste = null; // Bibliothek, null solange niemand angemeldet ist
-let offen = null; // Code des aufgeklappten Lebensmittels
-let menge = '100'; // Eingabe im Feld Gramm
+const db = window.supabase.createClient(ADRESSE, SCHLUESSEL, { global: { fetch: (url, o) => fetch(url, { ...o, signal: AbortSignal.timeout(WARTEZEIT) }) } });
+let bls = null; // Grundlebensmittel, null solange niemand angemeldet ist
+let eigenes = null; // { lebensmittel, gerichte, zuletzt } aus der Datenbank
+let eintraege = null; // Einträge des gezeigten Tages, null beim Laden
+let tagFehler = null; // warum der Tag nicht geladen wurde
+let ort = null; // was gerade zu sehen und eingetippt ist
+let laeuft = false; // während gespeichert wird, zählt kein anderer Tipp
 
 // --- Kleine Helfer
 const $ = (auswahl) => document.querySelector(auswahl);
 const h = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
-const zahl = (wert, stellen) => (wert == null ? 'fehlt' : wert.toLocaleString('de-DE', { minimumFractionDigits: stellen, maximumFractionDigits: stellen }));
+const zahl = (wert, stellen = 0) => (wert == null ? 'fehlt' : wert.toLocaleString('de-DE', { minimumFractionDigits: stellen, maximumFractionDigits: stellen }));
+const g = (wert) => `${wert.toLocaleString('de-DE', { maximumFractionDigits: 1 })} g`;
 const inGramm = (wert) => (wert == null ? 'fehlt' : `${zahl(wert, 1)} g`);
-const seite = (kopf, inhalt) => `<header><div class="w">${kopf}</div></header><main class="w">${inhalt}</main>`;
-const klartext = (fehler) => (/fetch|network/i.test(fehler.message) ? 'Keine Verbindung. Prüf dein Internet und versuch es noch einmal.' : fehler.message);
+const alsText = (wert) => (wert == null ? '' : String(wert).replace('.', ','));
+const klartext = (fehler) => (/fetch|network|timeout|timed out|abort/i.test(`${fehler.name} ${fehler.message}`) ? 'Keine Verbindung. Prüf dein Internet und versuch es noch einmal.' : fehler.message);
+
+// --- Tage als Text wie 2026-12-28, immer nach der Uhr des Handys
+const alsTag = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const heute = () => alsTag(new Date());
+const alsDatum = (tag) => new Date(`${tag}T12:00`);
+const plusTage = (tag, n) => { const d = alsDatum(tag); d.setDate(d.getDate() + n); return alsTag(d); };
+const tagName = (tag) => ({ [heute()]: 'Heute', [plusTage(heute(), -1)]: 'Gestern', [plusTage(heute(), 1)]: 'Morgen' })[tag] ?? alsDatum(tag).toLocaleDateString('de-DE', { weekday: 'long' });
+const tagText = (tag) => alsDatum(tag).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: tag.slice(0, 4) === heute().slice(0, 4) ? undefined : 'numeric' });
+
+// --- Lebensmittel aus drei Quellen, alle mit Werten je 100 g
+const suchbar = (id, name, werte) => ({ ...L.bibliothek([[id, name]])[0], ...werte });
+const alsLebensmittel = (e) => suchbar(e.id, e.name, { ...L.nurWerte(e), portion: e.portion_g, art: 'lebensmittel' });
+const alsGericht = (x) => suchbar(x.id, x.name, { ...R.je100(x.zutaten.map((z) => ({ ...finde(z.code), gramm: z.gramm })), x.gewicht_g), art: 'gericht' });
+function finde(code) {
+  const l = bls.find((x) => x.code === code);
+  if (l) return l;
+  const e = eigenes.lebensmittel.find((x) => x.id === code);
+  if (e) return alsLebensmittel(e);
+  const x = eigenes.gerichte.find((y) => y.id === code);
+  return x && alsGericht(x);
+}
+const ART = { lebensmittel: 'Eigenes Lebensmittel', gericht: 'Gericht' };
+
+// --- Bausteine
+const strich = (d) => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="${d}"/></svg>`;
+const ZURUECK = strich('M12 2L5 9l7 7'), VOR = strich('M6 2l7 7-7 7'), KREUZ = strich('M4 4l10 10M14 4L4 14'), HAKEN = strich('M2 9l5 5 9-10');
 const PFEIL = '<svg class="pfeil" width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="M2 2l7 7-7 7"/></svg>';
+const PUNKTE = '<svg class="voll" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="3" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="9" cy="15" r="2"/></svg>';
+const seite = (kopf, inhalt, unten = '') => `<header><div class="w">${kopf}</div></header><main class="w">${inhalt}</main>${unten ? `<div class="unten"><div class="w">${unten}</div></div>` : ''}`;
+const kopfZurueck = (titel, text = '') => `<div class="titel"><button class="rund" data-tu="zurueck" aria-label="Zurück">${ZURUECK}</button><div><h1>${titel}</h1>${text ? `<p>${text}</p>` : ''}</div></div>`;
+const rot = (text = '') => `<p class="rot" role="alert">${h(text)}</p>`;
+const nichts = (text) => `<p class="nichts">${text}</p>`;
+const GRAU = '<div class="grau"></div>';
+
+// Anteile der drei Makros an den Kalorien als Balken, darunter die Zahlen. „fehlt“ nennt je Nährwert die Lebensmittel ohne Angabe.
+function makros(werte, fehlt = {}) {
+  const anteil = { eiweiss: (werte.eiweiss ?? 0) * 4, kohlenhydrate: (werte.kohlenhydrate ?? 0) * 4, fett: (werte.fett ?? 0) * 9 };
+  const luecken = MAKROS.filter(([n]) => fehlt[n]?.length);
+  return `<div class="balken" aria-hidden="true">${MAKROS.map(([n]) => `<i class="${n}" style="flex-grow:${anteil[n]}"></i>`).join('')}</div>
+    <dl>${MAKROS.map(([n, name]) => `<div><dt><i class="${n}"></i>${name}</dt><dd>${inGramm(werte[n])}</dd>${fehlt[n]?.length ? '<dd class="s">unvollständig</dd>' : ''}</div>`).join('')}</dl>
+    ${luecken.map(([n, name]) => `<p class="s luecke">Die Angabe zu ${name} fehlt bei ${h([...new Set(fehlt[n])].join(', '))}. Tatsächlich war es also mehr.</p>`).join('')}`;
+}
+const summe = (liste, zusatz = '') => { const { werte, fehlt } = R.summe(liste); return `<p class="kcal"><strong>${zahl(werte.kcal)}</strong> kcal${zusatz}</p>${makros(werte, fehlt)}`; };
+function ergebnis(l) {
+  const menge = L.gramm(ort.menge);
+  if (menge == null) return rot('Gib eine Menge zwischen 1 und 5000 Gramm ein, zum Beispiel 80.');
+  const werte = L.fuerGramm(l, menge);
+  return `<p class="kcal"><strong>${zahl(werte.kcal)}</strong> kcal</p>${makros(werte)}<p class="s">Ballaststoffe ${inGramm(werte.ballaststoffe)}</p>`;
+}
+const mahlzeitWahl = (gewaehlt, tu) => `<fieldset><legend>Mahlzeit</legend><div class="wahl">${MAHLZEITEN.map(([m, name]) => `<button type="button" data-tu="${tu}" data-m="${m}" aria-pressed="${m === gewaehlt}">${name}</button>`).join('')}</div></fieldset>`;
+
+// Eine Zeile, die sich zum Eingeben der Menge aufklappt
+const zeile = ({ id, name, info, kcal, menge, l, formular, knopf, feld = 'Menge in Gramm', punkte = '', einstellungen = '' }) => {
+  const offen = ort.offen === id;
+  return `<section class="${offen ? 'offen' : ''}"><div class="kopf"><button class="zeile" data-tu="klappe" data-id="${id}" data-menge="${alsText(menge)}" aria-expanded="${offen}">
+    <span>${h(name)}${info ? `<small>${info}</small>` : ''}</span><span class="je"><b>${zahl(kcal)}</b> kcal</span>${PFEIL}</button>${offen ? punkte : ''}</div>
+    ${offen ? `${einstellungen}<form class="einzeln" id="${formular}"><div class="feldknopf"><label>${feld}<input id="menge" inputmode="decimal" autocomplete="off" value="${h(ort.menge)}"></label><button class="haupt">${knopf}</button></div>
+      ${l.portion ? `<button type="button" class="portion" data-tu="portion" data-g="${alsText(l.portion)}">1 Portion, ${g(l.portion)}</button>` : ''}${rot()}<div id="ergebnis">${ergebnis(l)}</div></form>` : ''}</section>`;
+};
+const zeileEintrag = (e) => zeile({ id: e.id, name: e.name, info: g(e.gramm), kcal: e.kcal, menge: e.gramm, l: R.jeHundert(e), formular: 'aendern', knopf: 'Speichern',
+  punkte: `<button class="rund" data-tu="menue" aria-expanded="${ort.menue}" aria-label="Einstellungen zu ${h(e.name)}">${PUNKTE}</button>`,
+  einstellungen: ort.menue ? `<div class="einstellungen">${mahlzeitWahl(e.mahlzeit, 'verschiebe')}${rot()}<button class="weg" data-tu="loescheEintrag">Eintrag löschen</button></div>` : '' });
+const zeileTreffer = (l, zuletzt) => zeile({ id: l.code, name: l.name, info: [ART[l.art], zuletzt && `zuletzt ${g(zuletzt)}`].filter(Boolean).join(', '), kcal: l.kcal,
+  menge: zuletzt || l.portion || 100, l, formular: 'neu', knopf: ort.zweck === 'zutat' ? 'Hinzufügen' : 'Eintragen', feld: l.art === 'gericht' ? 'Deine Portion in Gramm' : 'Menge in Gramm' });
 
 // --- Ansichten
 const anmeldung = (text = '') => seite('<h1>Kalorien</h1><p>Melde dich mit dem Konto der Kraft-App an</p>', `<form id="anmeldung">
   <label>E-Mail<input id="a-mail" type="email" autocomplete="username" required></label>
   <label>Passwort<input id="a-passwort" type="password" autocomplete="current-password" required></label>
-  <p id="formfehler" class="rot" role="alert">${h(text)}</p><button class="haupt breit">Anmelden</button></form>`);
-
-const bibliothek = () => seite('<div class="reihe"><h1>Lebensmittel</h1><button data-tu="abmelden">Abmelden</button></div>',
-  `<input id="suche" type="search" enterkeyhint="search" autocomplete="off" placeholder="Zum Beispiel Haferflocken" aria-label="Lebensmittel suchen">
-  <div id="treffer"></div>
-  <footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App.</footer>`);
-
+  ${rot(text)}<button class="haupt breit">Anmelden</button></form>`);
 const nichtErreichbar = (fehler) => seite('<h1>Kalorien</h1>', `<div class="leer"><h2>Die App ist gerade nicht erreichbar</h2><p>${h(klartext(fehler))}</p></div>
   <button class="haupt breit" data-tu="neuLaden">Noch einmal versuchen</button>`);
 
-// Anteile der drei Makros an den Kalorien als Balken, darunter die Zahlen
-function makros(werte) {
-  const anteil = { eiweiss: (werte.eiweiss ?? 0) * 4, kohlenhydrate: (werte.kohlenhydrate ?? 0) * 4, fett: (werte.fett ?? 0) * 9 };
-  return `<div class="balken" aria-hidden="true">${MAKROS.map(([n]) => `<i class="${n}" style="flex-grow:${anteil[n]}"></i>`).join('')}</div>
-    <dl>${MAKROS.map(([n, name]) => `<div><dt><i class="${n}"></i>${name}</dt><dd>${inGramm(werte[n])}</dd></div>`).join('')}</dl>`;
-}
-function ergebnis(l) {
-  const g = L.gramm(menge);
-  if (g == null) return '<p class="rot" role="alert">Gib eine Menge zwischen 1 und 5000 Gramm ein, zum Beispiel 80.</p>';
-  const werte = L.fuerGramm(l, g);
-  return `<p class="kcal"><strong>${zahl(werte.kcal, 0)}</strong> kcal</p>${makros(werte)}<p class="s">Ballaststoffe ${inGramm(werte.ballaststoffe)}</p>`;
-}
-const zeile = (l) => `<section class="${offen === l.code ? 'offen' : ''}"><button class="zeile" data-tu="klappe" data-code="${l.code}" aria-expanded="${offen === l.code}">
-  <span>${h(l.name)}</span><span class="je"><b>${zahl(l.kcal, 0)}</b> kcal</span>${PFEIL}</button>
-  ${offen === l.code ? `<div class="einzeln"><label>Menge in Gramm<input id="menge" inputmode="decimal" autocomplete="off" value="${h(menge)}"></label><div id="ergebnis">${ergebnis(l)}</div></div>` : ''}</section>`;
+const tagInhalt = () => (tagFehler
+  ? `<div class="leer"><h2>Der Tag lässt sich nicht laden</h2><p>${h(klartext(tagFehler))}</p></div><button class="breit" data-tu="ladeTag">Noch einmal versuchen</button>`
+  : !eintraege ? GRAU.repeat(5)
+    : `<div class="summe">${summe(eintraege, ' gegessen')}</div>${MAHLZEITEN.map(([m, name]) => {
+      const liste = eintraege.filter((e) => e.mahlzeit === m);
+      return `<div class="mahl"><h2>${name}</h2>${liste.length ? `<span class="je"><b>${zahl(R.summe(liste).werte.kcal)}</b> kcal</span>` : ''}</div>${liste.map(zeileEintrag).join('') || nichts('Noch nichts eingetragen')}`;
+    }).join('')}`);
+const ANSICHTEN = {
+  tag: () => seite(`<div class="reihe"><button class="rund" data-tu="tag" data-n="-1" aria-label="Vorheriger Tag">${ZURUECK}</button>
+      <label class="datum"><b>${tagName(ort.tag)}</b><small>${tagText(ort.tag)}</small><input type="date" id="datum" value="${ort.tag}" aria-label="Tag wählen"></label>
+      <button class="rund" data-tu="tag" data-n="1" aria-label="Nächster Tag">${VOR}</button>
+      <div class="menue"><button class="rund" data-tu="hauptmenue" aria-label="Weitere Möglichkeiten" aria-expanded="${ort.hauptmenue}">${PUNKTE}</button>
+      ${ort.hauptmenue ? '<div><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
+  `${tagInhalt()}<footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App.</footer>`,
+  `<button class="haupt breit" data-tu="eintragen" ${eintraege ? '' : 'disabled'}>Essen eintragen</button>`),
 
-function zeigeTreffer() {
-  const text = $('#suche').value, treffer = L.suche(liste, text);
-  $('#treffer').innerHTML = !text.trim()
-    ? `<div class="leer"><h2>Such ein Lebensmittel</h2><p>${liste.length.toLocaleString('de-DE')} Grundlebensmittel und Gerichte stehen bereit.</p></div>`
-    : !treffer.length
-      ? '<div class="leer"><h2>Nichts gefunden</h2><p>Versuch ein allgemeineres Wort, zum Beispiel „Käse“ statt der Marke.</p></div>'
-      : `<p class="s je100">Kalorien je 100 g</p>${treffer.slice(0, TREFFER).map(zeile).join('')}
-        ${treffer.length > TREFFER ? `<p class="s mehr">${TREFFER} von ${treffer.length} Treffern. Ein weiteres Wort grenzt die Suche ein, zum Beispiel „roh“ oder „gekocht“.</p>` : ''}`;
+  suche() {
+    const zutat = ort.zweck === 'zutat', f = ort.formular;
+    const stand = zutat ? `${f.zutaten.length} ${f.zutaten.length === 1 ? 'Zutat' : 'Zutaten'}`
+      : `${MAHLZEITEN.find(([m]) => m === ort.mahlzeit)[1]}: ${zahl(R.summe(eintraege.filter((e) => e.mahlzeit === ort.mahlzeit)).werte.kcal)} kcal`;
+    return seite(kopfZurueck(zutat ? 'Zutat wählen' : 'Essen eintragen', zutat ? h(f.name) : `${tagName(ort.tag)}, ${tagText(ort.tag)}`),
+      `${zutat ? '' : mahlzeitWahl(ort.mahlzeit, 'mahlzeit')}<input id="suche" type="search" enterkeyhint="search" autocomplete="off" placeholder="Zum Beispiel Haferflocken" aria-label="Lebensmittel suchen" value="${h(ort.such)}">
+      <div id="treffer">${treffer()}</div>`,
+      `<div class="reihe"><span role="status">${stand}<small>${ort.letzter ? `${HAKEN}${h(ort.letzter)}` : 'Noch nichts hinzugefügt'}</small></span><button data-tu="zurueck">Fertig</button></div>`);
+  },
+
+  eigenes() {
+    const liste = (art, titel, alle, leer, knopf) => `<h2>${titel}</h2>${alle.map((l) => `<section><button class="zeile" data-tu="bearbeite" data-art="${art}" data-id="${l.code}"><span>${h(l.name)}</span><span class="je"><b>${zahl(l.kcal)}</b> kcal</span>${PFEIL}</button></section>`).join('') || nichts(leer)}
+      <button class="breit" data-tu="bearbeite" data-art="${art}">${knopf}</button>`;
+    return seite(kopfZurueck('Eigenes', 'Kalorien je 100 g'),
+      liste('gericht', 'Gerichte', eigenes.gerichte.map(alsGericht), 'Noch kein Gericht. Stell eins aus mehreren Lebensmitteln zusammen.', 'Gericht zusammenstellen')
+      + liste('lebensmittel', 'Lebensmittel', eigenes.lebensmittel.map(alsLebensmittel), 'Noch kein eigenes Lebensmittel. Leg eins mit den Werten von der Packung an.', 'Lebensmittel anlegen'));
+  },
+
+  lebensmittel() {
+    const f = ort.formular;
+    return seite(kopfZurueck(f.neu ? 'Neues Lebensmittel' : 'Lebensmittel ändern'), `<form id="lebensmittel" novalidate>${namensfeld()}
+      <h2>Werte je 100 g</h2><p class="s">Stehen auf der Packung. Was dort fehlt, lässt du leer.</p><div class="zwei">${FELDER.slice(0, 5).map(feld).join('')}</div>
+      <h2>Portion</h2><p class="s">Auf Wunsch, zum Beispiel ein Riegel oder ein Messlöffel.</p><div class="zwei">${feld(FELDER[5])}</div>
+      ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheEigenes">Lebensmittel löschen</button></div>'}`);
+  },
+
+  gericht() {
+    const f = ort.formular;
+    return seite(kopfZurueck(f.neu ? 'Neues Gericht' : 'Gericht ändern'), `<form id="gericht" novalidate>${namensfeld()}
+      <h2>Zutaten in Gramm</h2>${f.zutaten.map((z, i) => { const name = h(finde(z.code).name); return `<div class="zutat"><span>${name}</span><input id="z-${i}" data-zutat="${i}" inputmode="decimal" autocomplete="off" aria-label="Gramm ${name}" value="${h(z.menge)}"><button type="button" class="rund" data-tu="zutatWeg" data-i="${i}" aria-label="${name} entfernen">${KREUZ}</button></div>`; }).join('') || nichts('Noch keine Zutat')}
+      <button type="button" class="breit" data-tu="zutat">Zutat hinzufügen</button>
+      <label class="abstand">Gewicht des fertigen Gerichts (g)<input data-feld="gewicht_g" id="f-gewicht_g" inputmode="decimal" autocomplete="off" value="${h(f.gewicht_g)}"></label><p class="s" id="gewichtText">${gewichtText()}</p>
+      <h2>Ganzes Gericht</h2><div class="summe" id="ganz">${ganzes()}</div>
+      ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheEigenes">Gericht löschen</button></div>'}`);
+  },
+};
+const namensfeld = () => `<label>Name<input data-feld="name" id="f-name" autocomplete="off" value="${h(ort.formular.name)}"></label>`;
+const feld = ([n, name, einheit]) => `<label>${name} (${einheit})<input data-feld="${n}" id="f-${n}" inputmode="decimal" autocomplete="off" value="${h(ort.formular[n])}"></label>`;
+const gewichtText = () => `Nach dem Kochen wiegen, denn Wasser verdampft oder kommt dazu. Leer gelassen zählen die Zutaten zusammen, ${g(ort.formular.zutaten.reduce((s, z) => s + (L.gramm(z.menge) ?? 0), 0))}.`;
+const ganzes = () => (ort.formular.zutaten.length
+  ? summe(ort.formular.zutaten.map((z) => { const l = finde(z.code); return { name: l.name, ...L.fuerGramm(l, L.gramm(z.menge) ?? 0) }; }))
+  : '<p class="s">Erscheint, sobald eine Zutat drin ist.</p>');
+
+function treffer() {
+  const zutat = ort.zweck === 'zutat', erlaubt = (l) => l && !(zutat && l.art === 'gericht');
+  const zuletzt = new Map(); // Code und letzte Menge, Neuestes zuerst
+  for (const e of eigenes.zuletzt) if (!zuletzt.has(e.code)) zuletzt.set(e.code, e.gramm);
+  const anlegen = zutat ? '' : '<h2>Nicht dabei?</h2><div class="anlegen"><button data-tu="bearbeite" data-art="lebensmittel">Lebensmittel anlegen</button><button data-tu="bearbeite" data-art="gericht">Gericht zusammenstellen</button></div>';
+  if (!ort.such.trim()) {
+    const liste = [...zuletzt].map(([code, menge]) => [finde(code), menge]).filter(([l]) => erlaubt(l)).slice(0, ZULETZT);
+    return liste.length ? `<p class="s je100"><b>Zuletzt gegessen</b><span>Kalorien je 100 g</span></p>${liste.map(([l, menge]) => zeileTreffer(l, menge)).join('')}${anlegen}`
+      : `<div class="leer"><h2>Such ein Lebensmittel</h2><p>${bls.length.toLocaleString('de-DE')} Grundlebensmittel und Gerichte stehen bereit.</p></div>${anlegen}`;
+  }
+  const alle = [...L.suche([...eigenes.gerichte.map(alsGericht), ...eigenes.lebensmittel.map(alsLebensmittel)].filter(erlaubt), ort.such), ...L.suche(bls, ort.such)];
+  if (!alle.length) return `<div class="leer"><h2>Nichts gefunden</h2><p>Versuch ein allgemeineres Wort, zum Beispiel „Käse“ statt der Marke.</p></div>${anlegen}`;
+  return `<p class="s je100"><span></span><span>Kalorien je 100 g</span></p>${alle.slice(0, TREFFER).map((l) => zeileTreffer(l, zuletzt.get(l.code))).join('')}
+    ${alle.length > TREFFER ? `<p class="s mehr">${TREFFER} von ${alle.length} Treffern. Ein weiteres Wort grenzt die Suche ein, zum Beispiel „roh“ oder „gekocht“.</p>` : ''}${anlegen}`;
 }
+
+// --- Bewegen zwischen Ansichten. Jede weitere Ansicht ist ein Schritt im Verlauf, damit die Zurück-Taste des Handys sie schließt.
+let stapel = []; // die Orte unter der gezeigten Ansicht
+let danach = null; // was nach dem Zurückgehen passiert
+history.scrollRestoration = 'manual';
+function zeige(y = scrollY) {
+  $('#app').innerHTML = ANSICHTEN[ort.ansicht]();
+  scrollTo(0, y);
+}
+const LEER = { offen: null, menge: '', menue: false, hauptmenue: false, letzter: '' };
+function gehe(ansicht, mehr) {
+  stapel.push({ ...ort, y: scrollY });
+  ort = { ...ort, ...LEER, ...mehr, ansicht };
+  history.pushState({ tiefe: stapel.length }, '');
+  zeige(0);
+}
+function zurueck(tu) {
+  danach = tu;
+  history.back();
+}
+addEventListener('popstate', ({ state }) => {
+  const tiefe = state?.tiefe ?? 0;
+  if (laeuft && tiefe < stapel.length) return history.go(stapel.length - tiefe); // erst fertig speichern
+  if (!ort || tiefe >= stapel.length) return;
+  const { y, ...unten } = stapel[tiefe];
+  stapel.length = tiefe;
+  ort = { ...unten, ...LEER };
+  danach?.();
+  danach = null;
+  zeige(y);
+});
+
+// --- Speichern: Der Knopf zeigt den Stand, ein Fehler steht daneben, und die Eingabe bleibt stehen.
+async function speichere(knopf, tu, arbeit = 'Speichert …', misserfolg = 'Nicht gespeichert.') {
+  const text = knopf.textContent, meldung = knopf.closest('form, .einstellungen, dialog').querySelector('.rot');
+  laeuft = true;
+  knopf.disabled = true;
+  knopf.textContent = arbeit;
+  meldung.textContent = '';
+  try {
+    await tu();
+    return true;
+  } catch (fehler) {
+    knopf.disabled = false;
+    knopf.textContent = text;
+    meldung.textContent = `${misserfolg} ${klartext(fehler)}`;
+    return false;
+  } finally {
+    laeuft = false;
+  }
+}
+function frage(titel, text, tu, fertig) {
+  $('#frage').innerHTML = `<h2 id="f-titel">${h(titel)}</h2><p>${h(text)}</p>${rot()}<div class="reihe"><button data-tu="nein" autofocus>Behalten</button><button class="loeschen" data-tu="ja">Löschen</button></div>`;
+  frage.ja = async (knopf) => { if (await speichere(knopf, tu, 'Löscht …', 'Nicht gelöscht.')) { $('#frage').close(); fertig(); } };
+  $('#frage').showModal();
+}
+$('#frage').addEventListener('cancel', (e) => { if (laeuft) e.preventDefault(); });
+
+async function ladeTag() {
+  const tag = ort.tag;
+  eintraege = tagFehler = null;
+  zeige();
+  let neu = null, fehler = null;
+  try { neu = await S.ladeTag(db, tag); } catch (f) { fehler = f; }
+  if (ort?.tag !== tag) return; // inzwischen ist ein anderer Tag gewählt
+  eintraege = neu;
+  tagFehler = fehler;
+  zeige();
+}
+function waehleTag(tag) {
+  Object.assign(ort, LEER, { tag });
+  return ladeTag();
+}
+const offener = () => eintraege.find((e) => e.id === ort.offen);
 
 // --- Aktionen
 const AKTIONEN = {
   neuLaden: () => starte(),
+  ladeTag,
   async abmelden() {
     await db.auth.signOut({ scope: 'local' });
     zeigeAnmeldung();
   },
-  klappe({ code }) {
-    offen = offen === code ? null : code;
-    menge = '100';
-    zeigeTreffer();
-    if (offen) $('#menge').select();
-    else $(`[data-code="${code}"]`).focus();
+  zurueck: () => zurueck(),
+  hauptmenue() { ort.hauptmenue = !ort.hauptmenue; zeige(); },
+  tag({ n }) { waehleTag(plusTage(ort.tag, +n)); $(`[data-tu=tag][data-n="${n}"]`).focus(); },
+  eigenes() { ort.hauptmenue = false; gehe('eigenes'); },
+  eintragen() {
+    const stunde = new Date().getHours();
+    gehe('suche', { such: '', zweck: 'eintrag', mahlzeit: stunde < 11 ? 'fruehstueck' : stunde < 15 ? 'mittag' : stunde < 17 ? 'snack' : 'abend' });
   },
+  mahlzeit({ m }) { Object.assign(ort, { mahlzeit: m, letzter: '' }); zeige(); $(`[data-m="${m}"]`).focus(); },
+  klappe({ id, menge }) {
+    Object.assign(ort, { offen: ort.offen === id ? null : id, menge, menue: false, neueId: crypto.randomUUID() });
+    if (ort.ansicht === 'suche') $('#treffer').innerHTML = treffer(); else zeige();
+    if (ort.offen && ort.ansicht === 'suche') $('#menge').select();
+    else $(`[data-id="${id}"]`).focus({ preventScroll: true });
+    $('.offen')?.scrollIntoView({ block: 'nearest' });
+  },
+  portion({ g: menge }) { $('#menge').value = menge; $('#menge').dispatchEvent(new Event('input', { bubbles: true })); },
+  menue() { ort.menue = !ort.menue; zeige(); $('[data-tu=menue]').focus({ preventScroll: true }); $('.offen').scrollIntoView({ block: 'nearest' }); },
+  async verschiebe({ m }, knopf) {
+    const e = offener();
+    if (m !== e.mahlzeit) {
+      if (!await speichere(knopf, () => S.aendereEintrag(db, e.id, { mahlzeit: m }))) return;
+      e.mahlzeit = m;
+    }
+    Object.assign(ort, LEER);
+    zeige();
+    $(`[data-id="${e.id}"]`).scrollIntoView({ block: 'nearest' });
+  },
+  loescheEintrag() {
+    const e = offener();
+    frage('Eintrag löschen?', `${e.name}, ${g(e.gramm)}`, () => S.loescheEintrag(db, e.id), () => {
+      eintraege = eintraege.filter((x) => x !== e);
+      Object.assign(ort, LEER);
+      zeige();
+    });
+  },
+  bearbeite({ art, id }) {
+    const quelle = id && eigenes[art === 'gericht' ? 'gerichte' : 'lebensmittel'].find((x) => x.id === id);
+    const name = quelle?.name ?? (ort.ansicht === 'suche' ? ort.such.trim() : '');
+    gehe(art, { formular: { id: id ?? crypto.randomUUID(), neu: !id, name, ...(art === 'gericht'
+      ? { gewicht_g: alsText(quelle?.gewicht_g), zutaten: (quelle?.zutaten ?? []).map((z) => ({ code: z.code, menge: alsText(z.gramm) })) }
+      : Object.fromEntries(FELDER.map(([n]) => [n, alsText(quelle?.[n])]))) } });
+  },
+  zutat: () => gehe('suche', { such: '', zweck: 'zutat' }),
+  zutatWeg({ i }) { ort.formular.zutaten.splice(+i, 1); zeige(); },
+  loescheEigenes() {
+    const { id, name } = ort.formular, gericht = ort.ansicht === 'gericht', liste = gericht ? 'gerichte' : 'lebensmittel';
+    const darin = !gericht && eigenes.gerichte.find((x) => x.zutaten.some((z) => z.code === id));
+    if (darin) { $('form .rot').textContent = `Steckt noch im Gericht „${darin.name}“. Nimm es dort zuerst heraus.`; $('form .rot').scrollIntoView({ block: 'center' }); return; }
+    frage(`„${name}“ löschen?`, 'Schon eingetragene Mahlzeiten bleiben unverändert.', () => (gericht ? S.loescheGericht : S.loescheLebensmittel)(db, id),
+      () => zurueck(() => { eigenes[liste] = eigenes[liste].filter((x) => x.id !== id); }));
+  },
+  nein: () => $('#frage').close(),
+  ja: (_, knopf) => frage.ja(knopf),
 };
 document.addEventListener('click', (e) => {
+  if (laeuft) return;
   const knopf = e.target.closest('[data-tu]');
-  if (knopf && !knopf.disabled) AKTIONEN[knopf.dataset.tu](knopf.dataset);
+  if (knopf && !knopf.disabled) AKTIONEN[knopf.dataset.tu](knopf.dataset, knopf);
+  else if (ort?.hauptmenue && !e.target.closest('.menue')) AKTIONEN.hauptmenue();
 });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'suche') { offen = null; zeigeTreffer(); }
-  if (e.target.id === 'menge') {
-    menge = e.target.value;
-    $('#ergebnis').innerHTML = ergebnis(liste.find((l) => l.code === offen));
-  }
+  const { id, value, dataset } = e.target;
+  const meldung = e.target.closest('form')?.querySelector('.rot');
+  if (meldung) meldung.textContent = '';
+  if (id === 'suche') { Object.assign(ort, { such: value, offen: null }); $('#treffer').innerHTML = treffer(); }
+  if (id === 'menge') { ort.menge = value; $('#ergebnis').innerHTML = ergebnis(ort.ansicht === 'tag' ? R.jeHundert(offener()) : finde(ort.offen)); }
+  if (dataset.feld) ort.formular[dataset.feld] = value;
+  if (dataset.zutat) ort.formular.zutaten[+dataset.zutat].menge = value;
+  if (dataset.zutat) { $('#ganz').innerHTML = ganzes(); $('#gewichtText').textContent = gewichtText(); }
 });
-document.addEventListener('submit', async (e) => {
+document.addEventListener('change', (e) => { if (e.target.id === 'datum' && e.target.value) waehleTag(e.target.value); });
+
+// --- Formulare
+const FORMULARE = {
+  async anmeldung(knopf) {
+    knopf.disabled = true;
+    knopf.textContent = 'Meldet an …';
+    $('.rot').textContent = '';
+    const { error } = await db.auth.signInWithPassword({ email: $('#a-mail').value.trim(), password: $('#a-passwort').value });
+    if (!error) return starte();
+    knopf.disabled = false;
+    knopf.textContent = 'Anmelden';
+    $('.rot').textContent = error.code === 'invalid_credentials' ? 'E-Mail oder Passwort stimmt nicht.' : klartext(error);
+  },
+  async neu(knopf) {
+    const menge = L.gramm(ort.menge), l = finde(ort.offen);
+    if (menge == null) return $('#menge').focus();
+    if (ort.zweck === 'zutat') ort.formular.zutaten.push({ code: l.code, menge: alsText(menge) });
+    else {
+      const e = { id: ort.neueId, tag: ort.tag, mahlzeit: ort.mahlzeit, name: l.name, gramm: menge, ...L.fuerGramm(l, menge), code: l.code };
+      if (!await speichere(knopf, () => S.trageEin(db, { ...e, art: l.art ?? 'bls' }))) return;
+      eintraege.push(e);
+      eigenes.zuletzt.unshift({ code: l.code, gramm: menge });
+    }
+    Object.assign(ort, { such: '', offen: null, letzter: `${l.name}, ${g(menge)}` });
+    zeige(0);
+  },
+  async aendern(knopf) {
+    const menge = L.gramm(ort.menge), e = offener();
+    if (menge == null) return $('#menge').focus();
+    const neu = { gramm: menge, ...L.fuerGramm(R.jeHundert(e), menge) };
+    if (!await speichere(knopf, () => S.aendereEintrag(db, e.id, neu))) return;
+    Object.assign(e, neu);
+    Object.assign(ort, LEER);
+    zeige();
+  },
+  async lebensmittel(knopf) {
+    const { neu, id, ...f } = ort.formular, werte = {};
+    if (!f.name.trim()) return falsch('Gib einen Namen ein.', '#f-name');
+    if (!f.kcal.trim()) return falsch('Gib die Kalorien je 100 g ein.', '#f-kcal');
+    for (const [n, name, , hoechstens] of FELDER) {
+      werte[n] = L.wert(f[n], hoechstens);
+      if (werte[n] === undefined || (n === 'portion_g' && werte[n] === 0)) return falsch(`${name}: Gib eine Zahl zwischen ${n === 'portion_g' ? 1 : 0} und ${hoechstens} ein${n === 'kcal' ? '' : ' oder lass das Feld leer'}.`, `#f-${n}`);
+    }
+    if (werte.eiweiss + werte.kohlenhydrate + werte.fett > 100) return falsch('Eiweiß, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g. Prüf die Zahlen.', '#f-eiweiss');
+    const l = { id, name: f.name.trim(), ...werte };
+    if (await speichere(knopf, () => S.speichereLebensmittel(db, l))) gespeichert('lebensmittel', l);
+  },
+  async gericht(knopf) {
+    const f = ort.formular, name = f.name.trim(), gewicht_g = L.wert(f.gewicht_g, 5000);
+    if (!name) return falsch('Gib einen Namen ein.', '#f-name');
+    if (!f.zutaten.length) return falsch('Füge mindestens eine Zutat hinzu.', '[data-tu=zutat]');
+    const i = f.zutaten.findIndex((z) => L.gramm(z.menge) == null);
+    if (i >= 0) return falsch(`${finde(f.zutaten[i].code).name}: Gib eine Menge zwischen 1 und 5000 Gramm ein.`, `#z-${i}`);
+    if (gewicht_g === undefined || gewicht_g === 0) return falsch('Gewicht des fertigen Gerichts: Gib eine Zahl zwischen 1 und 5000 ein oder lass das Feld leer.', '#f-gewicht_g');
+    const x = { id: f.id, name, gewicht_g, zutaten: f.zutaten.map((z) => ({ code: z.code, gramm: L.gramm(z.menge) })) };
+    const mitArt = { ...x, zutaten: x.zutaten.map((z) => ({ ...z, art: finde(z.code).art ?? 'bls' })) };
+    if (await speichere(knopf, () => S.speichereGericht(db, mitArt))) gespeichert('gerichte', x);
+  },
+};
+function falsch(text, auswahl) {
+  $('form .rot').textContent = text;
+  $(auswahl).focus();
+}
+// Wer beim Eintragen etwas anlegt, findet es danach gleich aufgeklappt.
+function gespeichert(liste, neu) {
+  zurueck(() => {
+    eigenes[liste] = [...eigenes[liste].filter((x) => x.id !== neu.id), neu].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    if (ort.ansicht === 'suche') Object.assign(ort, { such: neu.name, offen: neu.id, menge: alsText(neu.portion_g ?? 100), neueId: crypto.randomUUID() });
+  });
+}
+document.addEventListener('submit', (e) => {
   e.preventDefault();
-  const knopf = e.submitter;
-  knopf.disabled = true;
-  knopf.textContent = 'Meldet an …';
-  $('#formfehler').textContent = '';
-  const { error } = await db.auth.signInWithPassword({ email: $('#a-mail').value.trim(), password: $('#a-passwort').value });
-  if (!error) return starte();
-  knopf.disabled = false;
-  knopf.textContent = 'Anmelden';
-  $('#formfehler').textContent = error.code === 'invalid_credentials' ? 'E-Mail oder Passwort stimmt nicht.' : klartext(error);
+  if (!laeuft) FORMULARE[e.target.id](e.submitter ?? e.target.querySelector('.haupt'));
 });
 
 // --- Start
 function zeigeAnmeldung(text) {
-  liste = offen = null;
+  bls = eigenes = eintraege = ort = null;
+  stapel = [];
+  if ($('#frage').open) $('#frage').close();
   $('#app').innerHTML = anmeldung(text);
 }
 async function starte() {
@@ -113,16 +421,30 @@ async function starte() {
       await db.auth.signOut({ scope: 'local' });
       return zeigeAnmeldung('Dieses Konto hat keinen Zugriff.');
     }
-    const antwort = await fetch('daten/lebensmittel.json');
-    if (!antwort.ok) throw new Error(`Die Lebensmittel fehlen (Fehler ${antwort.status}).`);
-    liste = L.bibliothek(await antwort.json());
-    $('#app').innerHTML = bibliothek();
-    zeigeTreffer();
+    const [zeilen, geladen] = await Promise.all([ladeBibliothek(), S.ladeEigenes(db)]);
+    bls = L.bibliothek(zeilen);
+    eigenes = geladen;
+    stapel = [];
+    if (history.state?.tiefe) history.go(-history.state.tiefe); // Reste von vor dem Neuladen
+    ort = { ansicht: 'tag', tag: heute(), ...LEER };
+    ort.gestartet = ort.tag;
+    await ladeTag();
   } catch (fehler) {
     $('#app').innerHTML = nichtErreichbar(fehler);
   }
 }
+async function ladeBibliothek() {
+  const antwort = await fetch('daten/lebensmittel.json');
+  if (!antwort.ok) throw new Error(`Die Lebensmittel fehlen (Fehler ${antwort.status}).`);
+  return antwort.json();
+}
+// Bleibt die App über Nacht offen, zeigt sie am nächsten Morgen den neuen Tag.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || ort?.ansicht !== 'tag' || laeuft || ort.gestartet === heute()) return;
+  ort.gestartet = heute();
+  waehleTag(heute());
+});
 // Auch wer sich in der Kraft-App abmeldet, ist hier abgemeldet: Beide teilen sich die Anmeldung.
-db.auth.onAuthStateChange((ereignis) => { if (ereignis === 'SIGNED_OUT' && liste) zeigeAnmeldung('Bitte melde dich neu an.'); });
+db.auth.onAuthStateChange((ereignis) => { if (ereignis === 'SIGNED_OUT' && bls) zeigeAnmeldung('Bitte melde dich neu an.'); });
 
 starte();
