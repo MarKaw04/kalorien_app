@@ -80,8 +80,8 @@ i.rest{background:var(--line)}
 #vorschau{margin:24px 0 0}.kasten b{font-weight:600}.kasten p{margin-top:4px}
 .unter{margin-top:8px}.unter b{color:var(--ink);font-weight:600}.unter .warnung{margin-top:8px;color:var(--ink)}
 .mitinfo{display:grid;grid-template-columns:1fr 32px;gap:4px 8px;align-items:center;align-content:end;margin-top:16px}.mitinfo label{margin:0;line-height:20px}.mitinfo input{grid-column:1/-1}
-.mitinfo .rund{position:relative;width:32px;min-height:32px;border-radius:50%}.mitinfo .rund::after{content:"";position:absolute;inset:-8px -8px -4px}.mitinfo .rund svg{width:14px;height:14px}
-.info{margin:12px 0 0}.info p:first-child{margin-top:0}.zeile span>b{font-weight:600}
+.klein{position:relative;width:32px;min-height:32px;border-radius:50%}.klein::after{content:"";position:absolute;inset:-8px -8px -4px}.klein svg{width:14px;height:14px}
+.info{margin:12px 0 0}.info p:first-child{margin-top:0}.posten:has(.klein){min-height:44px}.posten .klein::after{inset:-6px}.posten+.info{margin:4px 0 12px}.klein+.rund{margin-left:4px}.zeile span>b{font-weight:600}
 /* Barcode */
 .suchzeile{display:grid;grid-template-columns:1fr auto;gap:8px}.scan{display:flex;align-items:center;gap:8px;padding:8px 12px}
 .kamera{border-radius:12px;overflow:hidden;background:#000;margin-bottom:12px}.kamera video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}

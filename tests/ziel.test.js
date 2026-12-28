@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Z from '../ziel.js';
 
-const heute = '2026-12-28', person = { kg: 84.2, jahre: 38, geschlecht: 'männlich' };
+const heute = '2026-12-28', person = { kg: 75, jahre: 35, geschlecht: 'männlich' }; // erfunden
 const ziel = (art, mehr) => ({ art, ab: '2026-12-01', beruf: 1.4, ...Z.ARTEN[art].werte, kg_je_woche: Z.mitTempo(art) ? Z.startTempo(art, person.kg) : null, ...mehr });
 const leer = { laeufe: [], einheiten: [], kraft: [], aktivitaeten: [] };
 const tag = (daten, t = heute) => Z.sport({ ...leer, ...daten }, { tag: t, heute, kg: person.kg, kraftMinuten: 60 });
@@ -10,10 +10,10 @@ const rechne = (z, einheiten = []) => Z.tagesziel({ ...person, ziel: z, einheite
 const lauf = (typ, km) => ({ typ, strecke_km: km, status: 'geplant' });
 const rund = (wert, soll) => assert.equal(Math.round(wert / 10) * 10, soll);
 
-test('Ruhetag rund 2.550 kcal, Tag mit 8 km rund 3.220 kcal', () => {
-  rund(rechne(ziel('halten')).kcal, 2550);
+test('Ruhetag rund 2.420 kcal, Tag mit 8 km rund 3.020 kcal', () => {
+  rund(rechne(ziel('halten')).kcal, 2420);
   const mitLauf = rechne(ziel('halten'), tag({ einheiten: [lauf('Easy Run', 8)] })).kcal;
-  assert.ok(Math.abs(mitLauf - 3220) < 10, String(mitLauf));
+  assert.ok(Math.abs(mitLauf - 3020) < 10, String(mitLauf));
 });
 
 test('Grundumsatz: Frauen ohne den Zuschlag für Männer, Alter zählt am Geburtstag weiter', () => {
@@ -25,7 +25,7 @@ test('Grundumsatz: Frauen ohne den Zuschlag für Männer, Alter zählt am Geburt
 test('Abnehmen: 0,4 kg pro Woche sind 440 kcal weniger, Eiweiß 2,2 g je kg', () => {
   const z = rechne(ziel('abnehmen'));
   assert.equal(Math.round(z.plus), -440);
-  assert.equal(z.eiweiss.toFixed(1), '185.2');
+  assert.equal(z.eiweiss.toFixed(1), '165.0');
 });
 
 test('Muskelaufbau: 0,3 kg pro Woche sind 330 kcal mehr', () => {
@@ -52,18 +52,18 @@ test('Untergrenze: nie unter dem Grundumsatz', () => {
 });
 
 test('Tempo: Startwert nach Gewicht, Warnung über 1 % vom Gewicht in der Woche', () => {
-  assert.equal(Z.startTempo('abnehmen', 84.2), 0.4);
+  assert.equal(Z.startTempo('abnehmen', 75), 0.4);
   assert.equal(Z.startTempo('abnehmen', 60), 0.3);
   assert.equal(Z.startTempo('abnehmen', null), 0.4);
-  assert.equal(Z.hoechstens(84.2), 0.8);
-  assert.equal(Z.zuSchnell(Z.hoechstens(84.2), 84.2), false);
-  assert.equal(Z.zuSchnell(0.9, 84.2), true);
+  assert.equal(Z.hoechstens(75), 0.7);
+  assert.equal(Z.zuSchnell(Z.hoechstens(75), 75), false);
+  assert.equal(Z.zuSchnell(0.8, 75), true);
 });
 
-test('Krafttraining zählt nach Dauer und Gewicht, 60 Minuten bei 84 kg rund 210 kcal', () => {
-  rund(Z.kraftKcal(60, 84), 210);
+test('Krafttraining zählt nach Dauer und Gewicht, 60 Minuten bei 80 kg 200 kcal', () => {
+  assert.equal(Z.kraftKcal(60, 80), 200);
   assert.equal(Z.kraftKcal(90, 80), 300);
-  assert.equal(Math.round(tag({ kraft: [{ name: 'OK', erledigt: true }] })[0].kcal), 211);
+  assert.equal(Math.round(tag({ kraft: [{ name: 'OK', erledigt: true }] })[0].kcal), 188);
 });
 
 test('Neues Ziel gilt ab seinem Datum, alte Tage behalten das alte', () => {

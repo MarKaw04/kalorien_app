@@ -87,6 +87,24 @@ function rechnung(ziel = Z.zielAm(einstellungen.ziele, ort.tag)) {
   const sport = Z.sport(tagesdaten, { tag: ort.tag, heute: heute(), kg, kraftMinuten: ziel.kraft_minuten });
   return { ziel, fehlt, kg, sport, plan: Z.tagesziel({ ziel, kg, jahre: Z.alter(athlet.geburtsdatum, ort.tag), geschlecht: athlet.geschlecht, einheiten: sport }) };
 }
+// Die Zeilen der Aufschlüsselung, jede mit einer Erklärung für den Info-Knopf
+function posten({ ziel, kg, sport, plan }) {
+  const beruf = Z.BERUFE.find(([faktor]) => faktor === ziel.beruf)?.[1], jahre = Z.alter(einstellungen.athlet.geburtsdatum, ort.tag), bewegung = sport.reduce((s, e) => s + e.kcal, 0);
+  const alsPosten = {
+    lauf: (e) => ({ name: `Lauf, ${zahl(e.km, 1)} km${e.geplant ? ', geplant' : ''}`, text: `${zahl(e.km, 1)} km mal ${zahl(kg, 1)} kg, je Kilometer und kg etwa 1 kcal. ${e.geplant ? 'Der Lauf steht in deinem Laufplan. Sobald er eingetragen ist, zählt die gelaufene Strecke.' : 'Der Lauf kommt aus deinen eingetragenen Läufen.'}` }),
+    kraft: (e) => ({ name: `Krafttraining ${e.name}${e.geplant ? ', geplant' : ''}`, text: `${zahl(ziel.kraft_minuten)} Minuten mal ${zahl(kg, 1)} kg, je Stunde und kg etwa ${zahl(Z.KRAFT, 1)} kcal. Das Training kommt aus der Kraft-App, die Dauer stellst du bei deinem Ziel ein.` }),
+    hand: (e) => ({ name: e.name, id: e.id, text: 'Den Wert hast du für diesen Tag selbst eingetragen.' }),
+  };
+  return [
+    { name: 'Grundumsatz', kcal: plan.grund, text: `Das verbraucht dein Körper an einem Tag in völliger Ruhe, zum Beispiel für Herz, Atmung und Wärme. Gerechnet aus ${zahl(kg, 1)} kg, ${jahre} Jahren und deinem Geschlecht.` },
+    { name: `Beruf, Faktor ${zahl(ziel.beruf, 1)}`, kcal: plan.beruf, text: `Im Alltag verbrauchst du mehr als in völliger Ruhe. ${beruf ? `Dein Beruf: „${beruf}“. ` : ''}Dafür rechnet man mit dem ${zahl(ziel.beruf, 1)}-Fachen des Grundumsatzes. Hier steht, was dadurch dazukommt. Sport ist noch nicht dabei.` },
+    ...sport.map((e) => ({ kcal: e.kcal, ...alsPosten[e.art](e) })),
+    ...(plan.plus ? [{ name: Z.ARTEN[ziel.art].name, kcal: plan.plus, text: `Dein Ziel sind ${kgText(ziel.kg_je_woche)} kg pro Woche. 1 kg entspricht etwa ${zahl(Z.KCAL_JE_KG)} kcal, verteilt auf sieben Tage.` }] : []),
+    ...(plan.angehoben ? [{ name: 'Angehoben, nie unter dem Grundumsatz', kcal: plan.kcal - plan.grund - plan.beruf - plan.plus - bewegung, text: 'Noch weniger zu essen wäre auf Dauer nicht gesund. Deshalb hebt die App das Tagesziel auf den Grundumsatz an.' }] : []),
+  ];
+}
+const infoKnopf = (n, name) => `<button type="button" class="rund klein" data-tu="info" data-n="${n}" aria-expanded="${ort.info === n}" aria-label="${name}: Erklärung">${INFOZEICHEN}</button>`;
+const kgText = (kg) => zahl(kg, Number.isInteger(kg * 10) ? 1 : 2);
 const uebrig = (rest, einheit) => (Math.round(rest) >= 0 ? `noch ${zahl(rest)}${einheit}` : `${zahl(-rest)}${einheit} drüber`);
 function tagesstand() {
   const { ziel, fehlt, kg, sport, plan } = rechnung();
@@ -95,14 +113,13 @@ function tagesstand() {
     : `<button class="breit" data-tu="${einstellungen.ziele.length ? 'bearbeiteZiel' : 'start'}">Tagesziel einstellen</button>`}`;
   const { werte, fehlt: luecken } = R.summe(eintraege), faktor = { eiweiss: 4, kohlenhydrate: 4, fett: 9 };
   const energie = MAKROS.reduce((s, [n]) => s + werte[n] * faktor[n], 0) || 1, gesamt = Math.max(plan.kcal, werte.kcal);
-  const zeilen = [['Grundumsatz', plan.grund], [`Beruf, Faktor ${zahl(ziel.beruf, 1)}`, plan.beruf],
-    ...sport.map((e) => [e.art === 'lauf' ? `Lauf, ${zahl(e.km, 1)} km${e.geplant ? ', geplant' : ''}` : e.art === 'kraft' ? `Krafttraining ${e.name}${e.geplant ? ', geplant' : ''}` : e.name, e.kcal, e.id]),
-    ...(plan.plus ? [[Z.ARTEN[ziel.art].name, plan.plus]] : []), ...(plan.angehoben ? [['Angehoben, nie unter dem Grundumsatz', plan.kcal - plan.grund - plan.beruf - plan.plus - sport.reduce((s, e) => s + e.kcal, 0)]] : [])];
+  const zeilen = posten({ ziel, kg, sport, plan }), ruhe = !sport.some((e) => e.art !== 'hand');
   return `<div class="summe"><p class="kcal"><strong>${zahl(werte.kcal)}</strong> von ${zahl(plan.kcal)} kcal<span>${uebrig(plan.kcal - werte.kcal, '')}</span></p>
     <div class="balken" aria-hidden="true">${MAKROS.map(([n]) => `<i class="${n}" style="flex-grow:${(werte[n] * faktor[n] / energie) * werte.kcal}"></i>`).join('')}<i class="rest" style="flex-grow:${gesamt - werte.kcal}"></i></div>
     <dl>${MAKROS.map(([n, name]) => `<div><dt><i class="${n}"></i>${name}</dt><dd>${inGramm(werte[n])}</dd><dd class="s">von ${zahl(plan[n])} g</dd><dd class="s">${luecken[n].length ? 'unvollständig' : uebrig(plan[n] - werte[n], ' g')}</dd></div>`).join('')}</dl>${lueckenText(luecken)}</div>
     <section class="weg-zum-ziel"><button class="zeile" data-tu="rechnung" aria-expanded="${!!ort.rechnung}"><span>So entsteht das Ziel</span>${PFEIL}</button>
-    ${ort.rechnung ? `<div class="einzeln">${zeilen.map(([name, kcal, id]) => `<div class="posten"><span>${h(name)}</span><b>${kcal < 0 ? '−' : ''}${zahl(Math.abs(kcal))}</b>${id ? `<button class="rund" data-tu="loescheAktivitaet" data-id="${id}" aria-label="${h(name)} entfernen">${KREUZ}</button>` : ''}</div>`).join('')}
+    ${ort.rechnung ? `<div class="einzeln">${zeilen.map(({ name, kcal, text, id }, i) => `<div class="posten"><span>${h(name)}</span><b>${kcal < 0 ? '−' : ''}${zahl(Math.abs(kcal))}</b>${infoKnopf(`posten-${i}`, h(name))}${id ? `<button class="rund" data-tu="loescheAktivitaet" data-id="${id}" aria-label="${h(name)} entfernen">${KREUZ}</button>` : ''}</div>${ort.info === `posten-${i}` ? `<p class="kasten info" role="status">${text}</p>` : ''}`).join('')}
+      ${ruhe ? `<p class="s">Kein Lauf und kein Krafttraining ${ort.tag < heute() ? 'eingetragen' : 'geplant'}.</p>` : ''}
       <div class="posten ganz"><span>Tagesziel in kcal</span><b>${zahl(plan.kcal)}</b></div>
       <p class="s">Gerechnet mit ${zahl(kg, 1)} kg.${plan.hart ? ' An diesem Tag zählt ein harter Lauf, deshalb mehr Kohlenhydrate und weniger Fett.' : ''}</p>
       <button class="breit" data-tu="aktivitaet">Anderen Sport hinzufügen</button></div>` : ''}</section>`;
@@ -215,6 +232,8 @@ Object.assign(ANSICHTEN, {
       <h2>Verteilung</h2><p class="s">Was Eiweiß und Fett übrig lassen, füllen Kohlenhydrate.</p><div class="zwei">${['eiweiss_je_kg', 'fett_prozent', ...(f.art === 'wettkampf' ? ['fett_prozent_hart'] : [])].map(feldInfo).join('')}</div>${ort.info ? `<div class="kasten info" id="info" role="status">${infoText(ort.info)}</div>` : ''}
       <h2>Beruf und Krafttraining</h2><label>Dein Beruf, ohne Sport<select data-feld="beruf" id="f-beruf"><option value="">Bitte wählen</option>${Z.BERUFE.map(([faktor, name]) => `<option value="${faktor}" ${String(faktor) === f.beruf ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
       ${feld(ZIELFELDER.kraft_minuten)}<p class="s unter" id="kraft" role="status">${kraftText()}</p>
+      <div class="kasten info"><b>So zählt dein Sport</b><p>Läufe kommen von selbst aus deinem Laufplan und deinen eingetragenen Läufen, mit 1 kcal je kg und Kilometer.</p>
+        <p>Krafttrainings kommen aus der Kraft-App. Wie oft du trainierst, musst du hier nicht angeben.</p><p>Anderen Sport trägst du am jeweiligen Tag ein, unter „So entsteht das Ziel“.</p></div>
       <div class="kasten" id="vorschau" role="status">${zielVorschau()}</div>
       ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheZiel">Ziel löschen</button></div>'}`);
   },
@@ -248,7 +267,7 @@ const startwerte = (art) => ({ ...Z.ARTEN[art].werte, kg_je_woche: Z.mitTempo(ar
 function tempoText() {
   const z = alsZiel(ort.formular), kg = jetzigesGewicht(), ab = z.art === 'abnehmen';
   if (!z.kg_je_woche) return '<p>Gib eine Zahl ein, zum Beispiel 0,3.</p>';
-  return `<p>${zahl(z.kg_je_woche, Number.isInteger(z.kg_je_woche * 10) ? 1 : 2)} kg pro Woche sind <b>${zahl(Z.amTag(z.kg_je_woche))} kcal ${ab ? 'weniger' : 'mehr'} am Tag</b>, als du verbrauchst.</p>
+  return `<p>${kgText(z.kg_je_woche)} kg pro Woche sind <b>${zahl(Z.amTag(z.kg_je_woche))} kcal ${ab ? 'weniger' : 'mehr'} am Tag</b>, als du verbrauchst.</p>
     ${ab && kg && Z.zuSchnell(z.kg_je_woche, kg) ? `<p class="warnung"><b>Das ist zu schnell.</b> Du würdest auch Muskeln und Leistung verlieren. Bei deinem Gewicht sind höchstens ${zahl(Z.hoechstens(kg), 1)} kg pro Woche sinnvoll.</p>` : ''}`;
 }
 function kraftText() {
@@ -272,7 +291,7 @@ function infoText(n) {
 }
 const feldInfo = (n) => {
   const [, name, einheit] = ZIELFELDER[n];
-  return `<div class="mitinfo"><label for="f-${n}">${name} (${einheit})</label><button type="button" class="rund" data-tu="info" data-n="${n}" aria-expanded="${ort.info === n}" aria-label="${name}: Erklärung">${INFOZEICHEN}</button>
+  return `<div class="mitinfo"><label for="f-${n}">${name} (${einheit})</label>${infoKnopf(n, name)}
     <input data-feld="${n}" id="f-${n}" inputmode="decimal" autocomplete="off" value="${h(ort.formular[n])}"></div>`;
 };
 // Das Ziel aus dem Formular und der Plan für einen Tag ohne Sport. plan ist null, solange etwas fehlt.
@@ -438,7 +457,7 @@ const AKTIONEN = {
     zeigeAnmeldung();
   },
   zurueck: () => zurueck(),
-  rechnung() { ort.rechnung = !ort.rechnung; zeige(); $('[data-tu=rechnung]').focus({ preventScroll: true }); },
+  rechnung() { Object.assign(ort, { rechnung: !ort.rechnung, info: null }); zeige(); $('[data-tu=rechnung]').focus({ preventScroll: true }); },
   ziele() { ort.hauptmenue = false; gehe('ziele'); },
   start() { ort.ansicht = 'start'; zeige(0); },
   spaeter() { ort.ansicht = 'tag'; zeige(0); },
