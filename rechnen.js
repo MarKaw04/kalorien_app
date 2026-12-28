@@ -17,3 +17,10 @@ export function je100(zutaten, fertig) {
 
 // Ein Eintrag rechnet mit seinen eigenen Werten weiter, auch wenn sich das Lebensmittel inzwischen geändert hat.
 export const jeHundert = (eintrag) => Object.fromEntries(NAEHRWERTE.map((n) => [n, eintrag[n] == null ? null : (eintrag[n] / eintrag.gramm) * 100]));
+
+// Passen die Kalorien je 100 g nicht zu den Makros, kommt heraus, was die Makros ergeben, sonst null.
+export function ausMakros({ kcal, eiweiss, kohlenhydrate, fett, ballaststoffe }) {
+  if ([kcal, eiweiss, kohlenhydrate, fett].some((w) => w == null)) return null;
+  const erwartet = eiweiss * 4 + kohlenhydrate * 4 + fett * 9 + (ballaststoffe ?? 0) * 2;
+  return Math.abs(kcal - erwartet) > Math.max(20, erwartet * 0.2) ? erwartet : null;
+}

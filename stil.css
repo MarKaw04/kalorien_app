@@ -72,6 +72,11 @@ fieldset{border:0;padding:0;margin:0}main>fieldset{margin-bottom:16px}legend{fon
 .feldknopf{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.feldknopf button{min-height:48px}
 .portion{margin-top:8px}
 .anlegen{display:grid;grid-template-columns:1fr 1fr;gap:8px}.anlegen button{padding-inline:4px}
+/* Barcode */
+.suchzeile{display:grid;grid-template-columns:1fr auto;gap:8px}.scan{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.kamera{border-radius:12px;overflow:hidden;background:#000;margin-bottom:12px}.kamera video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+#nummer{margin-top:24px}.kasten{border:1px solid var(--edge);border-radius:12px;padding:12px 16px;margin-bottom:24px}
+#zweifel{margin-top:12px}#zweifel b{color:var(--ink);font-weight:600}
 /* Eigene Lebensmittel und Gerichte */
 main h2{margin:32px 0 8px}main>h2:first-child,.leer h2,.mahl h2{margin:0}main>h2:first-child{margin-bottom:8px}
 form>label:first-child,.feldknopf label{margin-top:0}.abstand{margin-top:24px}

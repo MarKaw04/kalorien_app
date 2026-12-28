@@ -20,7 +20,7 @@ const ausEintrag = ({ bls, lebensmittel_id, gericht_id, ...e }) => ({ ...e, code
 
 export async function ladeEigenes(db) {
   const [lebensmittel, gerichte, juengste] = await Promise.all([
-    hole(db.from('essen_lebensmittel').select(`id,name,${WERTE},portion_g`).order('name')),
+    hole(db.from('essen_lebensmittel').select(`id,name,${WERTE},portion_g,barcode`).order('name')),
     hole(db.from('essen_gerichte').select('id,name,gewicht_g,essen_zutaten(reihenfolge,bls,lebensmittel_id,gramm)').order('name')),
     hole(db.from('essen_eintraege').select(`gramm,${HERKUNFT}`).order('angelegt', { ascending: false }).limit(JUENGSTE)),
   ]);

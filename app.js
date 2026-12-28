@@ -2,6 +2,7 @@
 import * as L from './lebensmittel.js';
 import * as R from './rechnen.js';
 import * as S from './speicher.js';
+import * as B from './barcode.js';
 import { ADRESSE, SCHLUESSEL } from './einstellungen.js';
 
 const TREFFER = 40; // so viele Treffer stehen höchstens da
@@ -17,6 +18,7 @@ let eigenes = null; // { lebensmittel, gerichte, zuletzt } aus der Datenbank
 let eintraege = null; // Einträge des gezeigten Tages, null beim Laden
 let tagFehler = null; // warum der Tag nicht geladen wurde
 let ort = null; // was gerade zu sehen und eingetippt ist
+let kameraAus = null; // schaltet die Kamera aus, null solange sie aus ist
 let laeuft = false; // während gespeichert wird, zählt kein anderer Tipp
 
 // --- Kleine Helfer
@@ -53,6 +55,7 @@ const ART = { lebensmittel: 'Eigenes Lebensmittel', gericht: 'Gericht' };
 // --- Bausteine
 const strich = (d) => `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="${d}"/></svg>`;
 const ZURUECK = strich('M12 2L5 9l7 7'), VOR = strich('M6 2l7 7-7 7'), KREUZ = strich('M4 4l10 10M14 4L4 14'), HAKEN = strich('M2 9l5 5 9-10');
+const BARCODE = '<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M2 1v16M7 1v16M11 1v16M17 1v16M22 1v16"/></svg>';
 const PFEIL = '<svg class="pfeil" width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="M2 2l7 7-7 7"/></svg>';
 const PUNKTE = '<svg class="voll" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="3" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="9" cy="15" r="2"/></svg>';
 const seite = (kopf, inhalt, unten = '') => `<header><div class="w">${kopf}</div></header><main class="w">${inhalt}</main>${unten ? `<div class="unten"><div class="w">${unten}</div></div>` : ''}`;
@@ -113,7 +116,7 @@ const ANSICHTEN = {
       <button class="rund" data-tu="tag" data-n="1" aria-label="Nächster Tag">${VOR}</button>
       <div class="menue"><button class="rund" data-tu="hauptmenue" aria-label="Weitere Möglichkeiten" aria-expanded="${ort.hauptmenue}">${PUNKTE}</button>
       ${ort.hauptmenue ? '<div><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
-  `${tagInhalt()}<footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App.</footer>`,
+  `${tagInhalt()}<footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App. Gescannte Produkte: <a href="https://world.openfoodfacts.org">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</footer>`,
   `<button class="haupt breit" data-tu="eintragen" ${eintraege ? '' : 'disabled'}>Essen eintragen</button>`),
 
   suche() {
@@ -121,10 +124,16 @@ const ANSICHTEN = {
     const stand = zutat ? `${f.zutaten.length} ${f.zutaten.length === 1 ? 'Zutat' : 'Zutaten'}`
       : `${MAHLZEITEN.find(([m]) => m === ort.mahlzeit)[1]}: ${zahl(R.summe(eintraege.filter((e) => e.mahlzeit === ort.mahlzeit)).werte.kcal)} kcal`;
     return seite(kopfZurueck(zutat ? 'Zutat wählen' : 'Essen eintragen', zutat ? h(f.name) : `${tagName(ort.tag)}, ${tagText(ort.tag)}`),
-      `${zutat ? '' : mahlzeitWahl(ort.mahlzeit, 'mahlzeit')}<input id="suche" type="search" enterkeyhint="search" autocomplete="off" placeholder="Zum Beispiel Haferflocken" aria-label="Lebensmittel suchen" value="${h(ort.such)}">
+      `${zutat ? '' : mahlzeitWahl(ort.mahlzeit, 'mahlzeit')}<div class="suchzeile"><input id="suche" type="search" enterkeyhint="search" autocomplete="off" placeholder="Zum Beispiel Haferflocken" aria-label="Lebensmittel suchen" value="${h(ort.such)}">
+      <button class="scan" data-tu="scannen">${BARCODE}Scannen</button></div>
       <div id="treffer">${treffer()}</div>`,
       `<div class="reihe"><span role="status">${stand}<small>${ort.letzter ? `${HAKEN}${h(ort.letzter)}` : 'Noch nichts hinzugefügt'}</small></span><button data-tu="zurueck">Fertig</button></div>`);
   },
+
+  scannen: () => seite(kopfZurueck('Barcode scannen'), `<div class="kamera"><video id="video" muted playsinline aria-label="Kamerabild"></video></div>
+    <p class="s" id="scanText" role="status">Halt den Strichcode ruhig ins Bild.</p>
+    <form id="nummer" novalidate><div class="feldknopf"><label>Oder Nummer eintippen<input id="ean" inputmode="numeric" autocomplete="off"></label><button class="haupt">Suchen</button></div>${rot()}</form>
+    <footer>Unbekannte Nummern schlägt die App bei <a href="https://world.openfoodfacts.org">Open Food Facts</a> nach, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. Dorthin geht nur der Barcode.</footer>`),
 
   eigenes() {
     const liste = (art, titel, alle, leer, knopf) => `<h2>${titel}</h2>${alle.map((l) => `<section><button class="zeile" data-tu="bearbeite" data-art="${art}" data-id="${l.code}"><span>${h(l.name)}</span><span class="je"><b>${zahl(l.kcal)}</b> kcal</span>${PFEIL}</button></section>`).join('') || nichts(leer)}
@@ -136,8 +145,8 @@ const ANSICHTEN = {
 
   lebensmittel() {
     const f = ort.formular;
-    return seite(kopfZurueck(f.neu ? 'Neues Lebensmittel' : 'Lebensmittel ändern'), `<form id="lebensmittel" novalidate>${namensfeld()}
-      <h2>Werte je 100 g</h2><p class="s">Stehen auf der Packung. Was dort fehlt, lässt du leer.</p><div class="zwei">${FELDER.slice(0, 5).map(feld).join('')}</div>
+    return seite(kopfZurueck(f.neu ? 'Neues Lebensmittel' : 'Lebensmittel ändern'), `${f.herkunft ? `<p class="kasten">${f.herkunft}</p>` : ''}<form id="lebensmittel" novalidate>${namensfeld()}
+      <h2>Werte je 100 g</h2><p class="s">Stehen auf der Packung. Was dort fehlt, lässt du leer. Bei Getränken zählen 100 ml als 100 g.</p><div class="zwei">${FELDER.slice(0, 5).map(feld).join('')}</div><p class="s" id="zweifel" role="status">${zweifel()}</p>
       <h2>Portion</h2><p class="s">Auf Wunsch, zum Beispiel ein Riegel oder ein Messlöffel.</p><div class="zwei">${feld(FELDER[5])}</div>
       ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheEigenes">Lebensmittel löschen</button></div>'}`);
   },
@@ -154,6 +163,10 @@ const ANSICHTEN = {
 };
 const namensfeld = () => `<label>Name<input data-feld="name" id="f-name" autocomplete="off" value="${h(ort.formular.name)}"></label>`;
 const feld = ([n, name, einheit]) => `<label>${name} (${einheit})<input data-feld="${n}" id="f-${n}" inputmode="decimal" autocomplete="off" value="${h(ort.formular[n])}"></label>`;
+function zweifel() {
+  const erwartet = R.ausMakros(Object.fromEntries(L.NAEHRWERTE.map((n) => [n, L.wert(ort.formular[n], 5000)])));
+  return erwartet == null ? '' : `<b>Prüf die Werte noch einmal.</b> Aus den Makros ergeben sich etwa ${zahl(erwartet)} kcal. Nur bei Alkohol oder Zuckerersatz ist so ein Unterschied normal.`;
+}
 const gewichtText = () => `Nach dem Kochen wiegen, denn Wasser verdampft oder kommt dazu. Leer gelassen zählen die Zutaten zusammen, ${g(ort.formular.zutaten.reduce((s, z) => s + (L.gramm(z.menge) ?? 0), 0))}.`;
 const ganzes = () => (ort.formular.zutaten.length
   ? summe(ort.formular.zutaten.map((z) => { const l = finde(z.code); return { name: l.name, ...L.fuerGramm(l, L.gramm(z.menge) ?? 0) }; }))
@@ -180,6 +193,7 @@ let stapel = []; // die Orte unter der gezeigten Ansicht
 let danach = null; // was nach dem Zurückgehen passiert
 history.scrollRestoration = 'manual';
 function zeige(y = scrollY) {
+  if (ort.ansicht !== 'scannen') schalteKameraAus();
   $('#app').innerHTML = ANSICHTEN[ort.ansicht]();
   scrollTo(0, y);
 }
@@ -205,6 +219,43 @@ addEventListener('popstate', ({ state }) => {
   danach = null;
   zeige(y);
 });
+
+// --- Barcode: erst in den eigenen Lebensmitteln suchen, dann bei Open Food Facts. Danach prüft man die Werte im Formular.
+function schalteKameraAus() {
+  kameraAus?.();
+  kameraAus = null;
+}
+async function schalteKameraEin() {
+  const video = $('#video');
+  try {
+    const aus = await B.scanne(video, (ean) => { navigator.vibrate?.(60); $('#ean').value = ean; findeBarcode(ean); });
+    if (video.isConnected && !document.hidden) kameraAus = aus; else aus(); // inzwischen ist eine andere Ansicht offen
+  } catch (fehler) {
+    if (!video.isConnected) return;
+    $('.kamera').hidden = true;
+    $('#scanText').textContent = fehler.message;
+  }
+}
+async function findeBarcode(ean) {
+  const bekannt = eigenes.lebensmittel.find((e) => e.barcode === ean);
+  if (bekannt) return zurueck(() => oeffneInSuche(bekannt));
+  let produkt;
+  schalteKameraAus();
+  if (!await speichere($('#nummer .haupt'), async () => { produkt = await B.schlageNach(ean); }, 'Sucht …', 'Nicht nachgeschlagen.')) {
+    $('.kamera').hidden = true;
+    $('#scanText').textContent = 'Die Nummer steht noch unten, tipp auf „Suchen“ für einen neuen Versuch.';
+    return;
+  }
+  const { name = '', ...werte } = produkt ?? {};
+  const vollstaendig = produkt && ['kcal', 'eiweiss', 'kohlenhydrate', 'fett'].every((n) => werte[n] != null);
+  // Das Formular tritt an die Stelle der Kamera, zurück geht es von dort zur Suche.
+  Object.assign(ort, { ansicht: 'lebensmittel', formular: { id: crypto.randomUUID(), neu: true, name, barcode: ean, quelle: produkt ? 'open food facts' : 'eigen',
+    ...Object.fromEntries(FELDER.map(([n]) => [n, alsText(werte[n])])),
+    herkunft: vollstaendig ? 'Diese Werte haben Freiwillige bei Open Food Facts eingetragen. Vergleich sie mit der Packung, dann gilt beim nächsten Scan deine geprüfte Fassung.'
+      : produkt ? 'Open Food Facts kennt das Produkt, aber nicht alle Werte. Ergänz sie von der Packung.'
+        : 'Open Food Facts kennt dieses Produkt nicht. Trag die Werte von der Packung ein, dann erkennt es die App beim nächsten Scan.' } });
+  zeige(0);
+}
 
 // --- Speichern: Der Knopf zeigt den Stand, ein Fehler steht daneben, und die Eingabe bleibt stehen.
 async function speichere(knopf, tu, arbeit = 'Speichert …', misserfolg = 'Nicht gespeichert.') {
@@ -300,6 +351,10 @@ const AKTIONEN = {
       ? { gewicht_g: alsText(quelle?.gewicht_g), zutaten: (quelle?.zutaten ?? []).map((z) => ({ code: z.code, menge: alsText(z.gramm) })) }
       : Object.fromEntries(FELDER.map(([n]) => [n, alsText(quelle?.[n])]))) } });
   },
+  scannen() {
+    gehe('scannen');
+    schalteKameraEin();
+  },
   zutat: () => gehe('suche', { such: '', zweck: 'zutat' }),
   zutatWeg({ i }) { ort.formular.zutaten.splice(+i, 1); zeige(); },
   loescheEigenes() {
@@ -326,6 +381,7 @@ document.addEventListener('input', (e) => {
   if (id === 'menge') { ort.menge = value; $('#ergebnis').innerHTML = ergebnis(ort.ansicht === 'tag' ? R.jeHundert(offener()) : finde(ort.offen)); }
   if (dataset.feld) ort.formular[dataset.feld] = value;
   if (dataset.zutat) ort.formular.zutaten[+dataset.zutat].menge = value;
+  if (ort?.ansicht === 'lebensmittel' && dataset.feld) $('#zweifel').innerHTML = zweifel();
   if (dataset.zutat) { $('#ganz').innerHTML = ganzes(); $('#gewichtText').textContent = gewichtText(); }
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'datum' && e.target.value) waehleTag(e.target.value); });
@@ -373,8 +429,13 @@ const FORMULARE = {
       if (werte[n] === undefined || (n === 'portion_g' && werte[n] === 0)) return falsch(`${name}: Gib eine Zahl zwischen ${n === 'portion_g' ? 1 : 0} und ${hoechstens} ein${n === 'kcal' ? '' : ' oder lass das Feld leer'}.`, `#f-${n}`);
     }
     if (werte.eiweiss + werte.kohlenhydrate + werte.fett > 100) return falsch('Eiweiß, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g. Prüf die Zahlen.', '#f-eiweiss');
-    const l = { id, name: f.name.trim(), ...werte };
-    if (await speichere(knopf, () => S.speichereLebensmittel(db, l))) gespeichert('lebensmittel', l);
+    const l = { id, name: f.name.trim(), ...werte, ...(neu && f.barcode && { barcode: f.barcode, quelle: f.quelle }) };
+    if (await speichere(knopf, () => S.speichereLebensmittel(db, l))) gespeichert('lebensmittel', { ...eigenes.lebensmittel.find((x) => x.id === id), ...l });
+  },
+  nummer() {
+    const ean = B.nummer($('#ean').value);
+    if (ean) return findeBarcode(ean);
+    return falsch('Diese Nummer stimmt nicht. Tipp alle 8 oder 13 Ziffern unter dem Strichcode ab.', '#ean');
   },
   async gericht(knopf) {
     const f = ort.formular, name = f.name.trim(), gewicht_g = L.wert(f.gewicht_g, 5000);
@@ -396,8 +457,12 @@ function falsch(text, auswahl) {
 function gespeichert(liste, neu) {
   zurueck(() => {
     eigenes[liste] = [...eigenes[liste].filter((x) => x.id !== neu.id), neu].sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    if (ort.ansicht === 'suche') Object.assign(ort, { such: neu.name, offen: neu.id, menge: alsText(neu.portion_g ?? 100), neueId: crypto.randomUUID() });
+    if (ort.ansicht === 'suche') oeffneInSuche(neu);
   });
+}
+function oeffneInSuche({ id, name, portion_g }) {
+  const zuletzt = eigenes.zuletzt.find((e) => e.code === id)?.gramm;
+  Object.assign(ort, { such: name, offen: id, menge: alsText(zuletzt ?? portion_g ?? 100), neueId: crypto.randomUUID() });
 }
 document.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -406,6 +471,7 @@ document.addEventListener('submit', (e) => {
 
 // --- Start
 function zeigeAnmeldung(text) {
+  schalteKameraAus();
   bls = eigenes = eintraege = ort = null;
   stapel = [];
   if ($('#frage').open) $('#frage').close();
@@ -438,6 +504,10 @@ async function ladeBibliothek() {
   if (!antwort.ok) throw new Error(`Die Lebensmittel fehlen (Fehler ${antwort.status}).`);
   return antwort.json();
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) schalteKameraAus();
+  else if (ort?.ansicht === 'scannen' && !laeuft && !kameraAus && !$('.kamera').hidden) schalteKameraEin();
+});
 // Bleibt die App über Nacht offen, zeigt sie am nächsten Morgen den neuen Tag.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || ort?.ansicht !== 'tag' || laeuft || ort.gestartet === heute()) return;

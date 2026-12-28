@@ -1,6 +1,6 @@
 # Kalorien-App
 
-Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Man trägt ein, was man gegessen hat, legt eigene Lebensmittel an und stellt Gerichte zusammen. Barcode-Scan und Tagesziel folgen in den [Tickets](https://github.com/MarKaw04/kalorien_app/issues).
+Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Man trägt ein, was man gegessen hat, scannt Barcodes, legt eigene Lebensmittel an und stellt Gerichte zusammen. Das Tagesziel folgt in den [Tickets](https://github.com/MarKaw04/kalorien_app/issues).
 
 ## Einrichten
 
@@ -17,6 +17,7 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 |---|---|
 | `lebensmittel.js` | sucht und rechnet auf Gramm um |
 | `rechnen.js` | Summen für Tage und Gerichte |
+| `barcode.js` | liest Barcodes mit der Kamera und schlägt sie bei Open Food Facts nach |
 | `speicher.js` | liest und schreibt in Supabase |
 | `datenbank/tabellen.sql` | die vier Tabellen mit Zugriffsregeln |
 | `app.js`, `stil.css` | Bildschirm und Bedienung |
@@ -43,6 +44,10 @@ python3 werkzeug/bls_umwandeln.py BLS_4_0_Daten_2025_DE.xlsx daten/lebensmittel.
 ```
 
 Heißt ein Lebensmittel dort anders als im Alltag, etwa „Teigwaren“ statt „Nudeln“, hilft die Liste `ANDERS` in `lebensmittel.js`.
+
+## Barcodes
+
+Scannen geht in Chrome auf Android, auf dem iPhone fehlt die Funktion im Browser. Die Nummer lässt sich immer auch eintippen. Die App sucht zuerst in den eigenen Lebensmitteln, dann bei [Open Food Facts](https://world.openfoodfacts.org) (Lizenz [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), höchstens 15 Abfragen je Minute). Dorthin geht nur der Barcode. Die Werte stammen von Freiwilligen, deshalb zeigt die App sie vor dem Speichern zum Vergleichen.
 
 ## Testen
 
