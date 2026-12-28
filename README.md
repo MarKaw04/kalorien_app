@@ -9,6 +9,8 @@ Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Man trägt ein,
 3. Unter „Settings“, „Pages“ den Branch `main` veröffentlichen.
 4. Die Seite auf dem Handy in Chrome öffnen, mit dem Konto der Kraft-App anmelden und über das Menü zum Startbildschirm hinzufügen.
 
+Feedback aus der App (Sprechblase oben rechts) landet in der Tabelle `kraft_feedback` der Kraft-App, die Stelle beginnt mit „Kalorien-App:“.
+
 Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die Anmeldung. Wer sich in der einen abmeldet, ist es auch in der anderen.
 
 ## Aufbau

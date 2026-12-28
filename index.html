@@ -17,6 +17,9 @@
 <div id="app"><header><div class="w"><h1>&nbsp;</h1></div></header>
 <main class="w" role="status" aria-label="Lädt"><div class="grau"></div><div class="grau"></div><div class="grau"></div></main></div>
 <dialog id="frage" aria-labelledby="f-titel"></dialog>
+<dialog id="feedback-fenster" aria-labelledby="fb-titel"><h2 id="fb-titel">Feedback</h2><p>Zu: <span id="fb-ort"></span></p>
+<form id="feedback" novalidate><label>Was ist dir aufgefallen?<textarea id="fb-text" rows="5" autofocus></textarea></label><p class="rot" role="alert"></p>
+<div class="reihe"><button type="button" data-tu="schliesseFeedback">Schließen</button><button class="haupt">Speichern</button></div></form></dialog>
 <script src="bibliothek/supabase-js-2.120.0.js"></script>
 <script type="module" src="app.js"></script>
 </body>

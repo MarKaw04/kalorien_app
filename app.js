@@ -61,8 +61,10 @@ const ZURUECK = strich('M12 2L5 9l7 7'), VOR = strich('M6 2l7 7-7 7'), KREUZ = s
 const BARCODE = '<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M2 1v16M7 1v16M11 1v16M17 1v16M22 1v16"/></svg>';
 const PFEIL = '<svg class="pfeil" width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="M2 2l7 7-7 7"/></svg>';
 const PUNKTE = '<svg class="voll" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="3" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="9" cy="15" r="2"/></svg>';
+const BLASE = strich('M2 3h14v9H9l-4 4v-4H2z');
+const FEEDBACK = `<button class="rund" data-tu="feedback" aria-label="Feedback geben" title="Feedback geben">${BLASE}</button>`; // steht in jeder Ansicht oben rechts
 const seite = (kopf, inhalt, unten = '') => `<header><div class="w">${kopf}</div></header><main class="w">${inhalt}</main>${unten ? `<div class="unten"><div class="w">${unten}</div></div>` : ''}`;
-const kopfZurueck = (titel, text = '') => `<div class="titel"><button class="rund" data-tu="zurueck" aria-label="Zurück">${ZURUECK}</button><div><h1>${titel}</h1>${text ? `<p>${text}</p>` : ''}</div></div>`;
+const kopfZurueck = (titel, text = '') => `<div class="titel"><button class="rund" data-tu="zurueck" aria-label="Zurück">${ZURUECK}</button><div><h1>${titel}</h1>${text ? `<p>${text}</p>` : ''}</div>${FEEDBACK}</div>`;
 const rot = (text = '') => `<p class="rot" role="alert">${h(text)}</p>`;
 const nichts = (text) => `<p class="nichts">${text}</p>`;
 const GRAU = '<div class="grau"></div>';
@@ -146,6 +148,7 @@ const ANSICHTEN = {
   tag: () => seite(`<div class="reihe"><button class="rund" data-tu="tag" data-n="-1" aria-label="Vorheriger Tag">${ZURUECK}</button>
       <label class="datum"><b>${tagName(ort.tag)}</b><small>${tagText(ort.tag)}</small><input type="date" id="datum" value="${ort.tag}" aria-label="Tag wählen"></label>
       <button class="rund" data-tu="tag" data-n="1" aria-label="Nächster Tag">${VOR}</button>
+      ${FEEDBACK}
       <div class="menue"><button class="rund" data-tu="hauptmenue" aria-label="Weitere Möglichkeiten" aria-expanded="${ort.hauptmenue}">${PUNKTE}</button>
       ${ort.hauptmenue ? '<div><button data-tu="ziele">Ziel und Beruf</button><button data-tu="vorlieben">Vorlieben</button><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
   `${tagInhalt()}<footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App. Gescannte Produkte: <a href="https://world.openfoodfacts.org">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</footer>`,
@@ -330,7 +333,7 @@ async function schalteKameraEin() {
   const video = $('#video');
   try {
     const aus = await B.scanne(video, (ean) => { navigator.vibrate?.(60); $('#ean').value = ean; findeBarcode(ean); });
-    if (video.isConnected && !document.hidden) kameraAus = aus; else aus(); // inzwischen ist eine andere Ansicht offen
+    if (video.isConnected && !document.hidden && !$('#feedback-fenster').open) kameraAus = aus; else aus(); // inzwischen ist eine andere Ansicht offen
   } catch (fehler) {
     if (!video.isConnected) return;
     $('.kamera').hidden = true;
@@ -382,7 +385,7 @@ function frage(titel, text, tu, fertig) {
   frage.ja = async (knopf) => { if (await speichere(knopf, tu, 'Löscht …', 'Nicht gelöscht.')) { $('#frage').close(); fertig(); } };
   $('#frage').showModal();
 }
-$('#frage').addEventListener('cancel', (e) => { if (laeuft) e.preventDefault(); });
+for (const fenster of document.querySelectorAll('dialog')) fenster.addEventListener('cancel', (e) => { if (laeuft) e.preventDefault(); });
 
 async function ladeTag() {
   const tag = ort.tag;
@@ -493,6 +496,13 @@ const AKTIONEN = {
     frage(`„${name}“ löschen?`, 'Schon eingetragene Mahlzeiten bleiben unverändert.', () => (gericht ? S.loescheGericht : S.loescheLebensmittel)(db, id),
       () => zurueck(() => { eigenes[liste] = eigenes[liste].filter((x) => x.id !== id); }));
   },
+  feedback() {
+    if (ort.hauptmenue) AKTIONEN.hauptmenue();
+    if (!$('#fb-text').value.trim()) $('#fb-ort').textContent = $('#app h1')?.textContent ?? 'Tagesübersicht'; // ein angefangener Text behält seine Stelle
+    schalteKameraAus();
+    $('#feedback-fenster').showModal();
+  },
+  schliesseFeedback: () => $('#feedback-fenster').close(),
   nein: () => $('#frage').close(),
   ja: (_, knopf) => frage.ja(knopf),
 };
@@ -588,6 +598,22 @@ const FORMULARE = {
     if (!kcal) return falsch('Verbrauch: Gib eine Zahl zwischen 1 und 5000 ein.', '#f-kcal');
     if (await speichere(knopf, () => S.speichereAktivitaet(db, { ...a, tag: ort.tag }))) zurueck(() => { tagesdaten.aktivitaeten.push(a); });
   },
+  async feedback(knopf) {
+    const feld = $('#fb-text'), fenster = $('#feedback-fenster'), text = feld.value.trim();
+    if (!text) {
+      fenster.querySelector('.rot').textContent = 'Schreib zuerst, was dir aufgefallen ist.';
+      return feld.focus();
+    }
+    if (!await speichere(knopf, () => S.speichereFeedback(db, { text, ort: `Kalorien-App: ${$('#fb-ort').textContent}` }))) return;
+    feld.value = '';
+    knopf.innerHTML = `${HAKEN} Gespeichert`;
+    knopf.classList.add('fertig');
+    setTimeout(() => {
+      fenster.close();
+      Object.assign(knopf, { textContent: 'Speichern', disabled: false });
+      knopf.classList.remove('fertig');
+    }, 900);
+  },
   nummer() {
     const ean = B.nummer($('#ean').value);
     if (ean) return findeBarcode(ean);
@@ -630,7 +656,8 @@ function zeigeAnmeldung(text) {
   schalteKameraAus();
   bls = eigenes = einstellungen = tagesdaten = eintraege = ort = null;
   stapel = [];
-  if ($('#frage').open) $('#frage').close();
+  document.querySelectorAll('dialog[open]').forEach((fenster) => fenster.close());
+  $('#fb-text').value = '';
   $('#app').innerHTML = anmeldung(text);
 }
 async function starte() {
@@ -661,10 +688,11 @@ async function ladeBibliothek() {
   if (!antwort.ok) throw new Error(`Die Lebensmittel fehlen (Fehler ${antwort.status}).`);
   return antwort.json();
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) schalteKameraAus();
-  else if (ort?.ansicht === 'scannen' && !laeuft && !kameraAus && !$('.kamera').hidden) schalteKameraEin();
-});
+function schalteKameraWiederEin() {
+  if (ort?.ansicht === 'scannen' && !laeuft && !kameraAus && !$('.kamera').hidden && !$('#feedback-fenster').open) schalteKameraEin();
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? schalteKameraAus() : schalteKameraWiederEin()));
+$('#feedback-fenster').addEventListener('close', schalteKameraWiederEin);
 // Bleibt die App über Nacht offen, zeigt sie am nächsten Morgen den neuen Tag.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || ort?.ansicht !== 'tag' || laeuft || ort.gestartet === heute()) return;
