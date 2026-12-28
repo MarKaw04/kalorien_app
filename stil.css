@@ -1,0 +1,48 @@
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(schrift/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(schrift/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(schrift/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+/* Aussehen nach den Regeln 25 bis 37 im Skill ux-design. Petrol für Hauptaktion und Auswahl, Rot nur für Fehler, die schmale Schrift nur für Zahlen. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101514);--ink:light-dark(#141a19,#eff4f3);--soft:light-dark(#56625f,#a3b0ad);--line:light-dark(#dde4e2,#29322f);--edge:light-dark(#b5c0bd,#46524e);--rand:light-dark(#7f8d89,#6b7a76);--field:light-dark(#f0f4f3,#1a2120);--top:light-dark(#0b5f63,#0f6a6e);--act:light-dark(#0b5f63,#6fcacb);--red:light-dark(#c71f2a,#ff7a7f);
+--eiweiss:light-dark(#0b5f63,#6fcacb);--kohlenhydrate:light-dark(#d08a1d,#e3ab4e);--fett:light-dark(#8f9b98,#7d8a87)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/24px Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:1.5px solid var(--edge);border-radius:10px;padding:8px 16px;background:var(--field);font-weight:600;cursor:pointer}
+button.haupt{background:var(--top);border-color:var(--top);color:#fff}
+button.breit{width:100%;margin-top:12px;min-height:52px}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+input{width:100%;min-height:48px;border:1px solid var(--rand);border-radius:10px;background:var(--field);padding:8px 12px}
+::placeholder{color:var(--soft);opacity:1}
+label{display:block;font-weight:600;margin-top:16px}label input{margin-top:4px;font-weight:400}
+.w{max-width:600px;margin:auto;padding-inline:16px}
+header{border-bottom:1px solid var(--line);padding-block:16px}
+.reihe{display:flex;gap:8px;align-items:center;justify-content:space-between}.reihe button{flex:none}
+h1{font:600 28px/32px Barlow,sans-serif;margin:0}
+h2{font:600 20px/28px Barlow,sans-serif;margin:0}
+p{margin:0}header p,.leer p{color:var(--soft)}.s,footer{color:var(--soft);font-size:14px;line-height:20px}
+main{padding-block:16px 48px}
+.je100{text-align:right;margin:16px 28px 4px 0}
+section{border:1.5px solid var(--edge);border-radius:12px;margin-bottom:8px}section.offen{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
+.zeile{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:start;background:none;border:0;padding:8px 16px;font-weight:400}
+.zeile>span:first-child{flex:1;overflow-wrap:anywhere}.offen .zeile>span:first-child{font-weight:600}
+.je{flex:none;color:var(--soft);font-size:14px}.je b{font:700 20px/24px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
+.pfeil{flex:none;stroke:var(--act);fill:none;stroke-width:2.5}.offen .pfeil{transform:rotate(90deg)}
+.einzeln{padding:0 16px 16px}.einzeln label{margin-top:4px}
+#menge{font:700 24px/1 "Barlow Condensed",sans-serif}
+.kcal{margin-top:16px;color:var(--soft)}.kcal strong{font:700 36px/40px "Barlow Condensed",sans-serif;color:var(--ink)}
+.balken{display:flex;gap:2px;height:8px;margin:8px 0 12px}.balken i{flex:0 1 0;border-radius:2px}
+i.eiweiss{background:var(--eiweiss)}i.kohlenhydrate{background:var(--kohlenhydrate)}i.fett{background:var(--fett)}
+dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px;margin:0 0 12px}
+dt{color:var(--soft);font-size:14px;line-height:20px;white-space:nowrap}dt i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+dd{margin:0;font:700 24px/28px "Barlow Condensed",sans-serif}
+.leer{padding:32px 0;text-align:center}.mehr{margin-top:16px}
+.rot{color:var(--red);margin-top:12px}
+footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}footer a{color:inherit}
+.grau{height:56px;border-radius:12px;margin-bottom:8px;background:var(--line)}
+/* Bewegung: kurz, nur als Rückmeldung, und nie, wenn das Gerät auf weniger Bewegung gestellt ist */
+@media(prefers-reduced-motion:no-preference){
+button{transition:transform .1s ease-out}button:active:not(:disabled){transform:scale(.97)}
+.grau{animation:pulsieren 1s ease-in-out infinite alternate}@keyframes pulsieren{to{opacity:.5}}
+}
