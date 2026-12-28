@@ -1,10 +1,10 @@
 # Kalorien-App
 
-Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Heute lässt sich ein Lebensmittel suchen und auf Gramm umrechnen. Eintragen, Barcode-Scan und Tagesziel folgen in den [Tickets](https://github.com/MarKaw04/kalorien_app/issues).
+Kalorien und Makros auf dem Handy tracken, ohne laufende Kosten. Man trägt ein, was man gegessen hat, scannt Barcodes, legt eigene Lebensmittel an und stellt Gerichte zusammen. Das Tagesziel errechnet die App aus Grundumsatz, Beruf, Sport und dem aktuellen Ziel. Was noch kommt, steht in den [Tickets](https://github.com/MarKaw04/kalorien_app/issues).
 
 ## Einrichten
 
-1. Die App nutzt Datenbank und Anmeldung der [Kraft-App](https://github.com/MarKaw04/kraft_app). Dort muss alles eingerichtet sein, hier kommt kein SQL dazu.
+1. Die App nutzt Datenbank und Anmeldung der [Kraft-App](https://github.com/MarKaw04/kraft_app). Dort muss alles eingerichtet sein. Dann `datenbank/tabellen.sql` und danach `datenbank/ziele.sql` je einmal im SQL Editor von Supabase ausführen.
 2. Das Repository öffentlich schalten: „Settings“, „General“, ganz unten „Change visibility“.
 3. Unter „Settings“, „Pages“ den Branch `main` veröffentlichen.
 4. Die Seite auf dem Handy in Chrome öffnen, mit dem Konto der Kraft-App anmelden und über das Menü zum Startbildschirm hinzufügen.
@@ -16,10 +16,34 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 | Datei | Aufgabe |
 |---|---|
 | `lebensmittel.js` | sucht und rechnet auf Gramm um |
+| `rechnen.js` | Summen für Tage und Gerichte |
+| `barcode.js` | liest Barcodes mit der Kamera und schlägt sie bei Open Food Facts nach |
+| `speicher.js` | liest und schreibt in Supabase |
+| `ziel.js` | rechnet das Tagesziel aus |
+| `datenbank/tabellen.sql` | Tabellen für Einträge, Lebensmittel und Gerichte, mit Zugriffsregeln |
+| `datenbank/ziele.sql` | Tabellen für Ziele, Sport und Vorlieben, dazu Lesezugriff auf Läufe, Laufplan und Athletenprofil |
 | `app.js`, `stil.css` | Bildschirm und Bedienung |
 | `einstellungen.js` | Adresse und Publishable key von Supabase, beide dürfen bekannt sein |
 | `daten/lebensmittel.json` | Grundlebensmittel, je Zeile Code, Name, kcal, Eiweiß, Kohlenhydrate, Fett, Ballaststoffe je 100 g |
 | `werkzeug/bls_umwandeln.py` | erzeugt diese Datei aus der Excel-Datei |
+
+## So rechnet die App
+
+- **Einträge** speichern die Nährwerte der gegessenen Menge. Ändert sich ein Lebensmittel später, bleiben alte Tage richtig.
+- **Gerichte** teilen die Summe der Zutaten durch das Gewicht nach dem Kochen. 400 g von 1.200 g sind also genau ein Drittel. Ohne dieses Gewicht zählt die Summe der Zutaten.
+- **Fehlende Werte** zählen nicht als 0. Die Tagesübersicht sagt, welche Angabe bei welchem Lebensmittel fehlt.
+
+## Das Tagesziel
+
+Grundumsatz × Berufsfaktor + Sport des Tages + Überschuss oder − Defizit
+
+- **Grundumsatz:** Formel der [DGE](https://www.dge.de/fileadmin/dok/gesunde-ernaehrung/faq/DGE-FAQ-Energie-2015.pdf) aus Gewicht (Schnitt der letzten sieben Tage), Alter und Geschlecht. Die letzten beiden kommen aus der Tabelle `athleten`.
+- **Sport:** Läufe mit 1 kcal je kg und km. Für heute und kommende Tage zählt der Laufplan, bis der Lauf eingetragen ist. Dazu ein fester Wert je Krafttraining und Aktivitäten von Hand.
+- **Ziele:** Halten, Abnehmen (0,5 % Körpergewicht je Woche, 7.700 kcal je kg), Muskelaufbau (350 kcal mehr) und Wettkampf (an harten Lauftagen mehr Kohlenhydrate). Das sind Startwerte und lassen sich ändern.
+- **Grenzen:** nie unter dem Grundumsatz, Warnung ab 1 % Körpergewicht je Woche.
+- **Alte Tage:** Ziel und Beruf gelten ab einem Datum. Frühere Tage behalten ihr altes Ziel.
+
+Laufformel, Kraftwert, Fettanteile und Untergrenze sind Annahmen, keine Messwerte.
 
 ## Grundlebensmittel
 
@@ -34,6 +58,10 @@ python3 werkzeug/bls_umwandeln.py BLS_4_0_Daten_2025_DE.xlsx daten/lebensmittel.
 ```
 
 Heißt ein Lebensmittel dort anders als im Alltag, etwa „Teigwaren“ statt „Nudeln“, hilft die Liste `ANDERS` in `lebensmittel.js`.
+
+## Barcodes
+
+Scannen geht in Chrome auf Android, auf dem iPhone fehlt die Funktion im Browser. Die Nummer lässt sich immer auch eintippen. Die App sucht zuerst in den eigenen Lebensmitteln, dann bei [Open Food Facts](https://world.openfoodfacts.org) (Lizenz [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), höchstens 15 Abfragen je Minute). Dorthin geht nur der Barcode. Die Werte stammen von Freiwilligen, deshalb zeigt die App sie vor dem Speichern zum Vergleichen.
 
 ## Testen
 

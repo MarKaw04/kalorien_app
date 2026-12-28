@@ -63,3 +63,13 @@ export function gramm(text) {
 // Fehlt ein Wert, bleibt er null und wird nicht zu 0.
 export const fuerGramm = (l, menge) =>
   Object.fromEntries(NAEHRWERTE.map((n) => [n, l[n] == null ? null : (l[n] * menge) / 100]));
+
+export const nurWerte = (l) => Object.fromEntries(NAEHRWERTE.map((n) => [n, l[n]]));
+
+// Liest ein Feld, das leer bleiben darf: null heißt keine Angabe, undefined heißt ungültig.
+export function wert(text, hoechstens) {
+  if (!text.trim()) return null;
+  if (/^0+([.,]0+)?$/.test(text.trim())) return 0;
+  const zahl = gramm(text);
+  return zahl == null || zahl > hoechstens ? undefined : zahl;
+}
