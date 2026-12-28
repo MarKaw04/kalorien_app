@@ -30,6 +30,7 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 | `einstellungen.js` | Adresse und Publishable key von Supabase, beide dürfen bekannt sein |
 | `daten/lebensmittel.json` | Grundlebensmittel, je Zeile Code, Name, kcal, Eiweiß, Kohlenhydrate, Fett, Ballaststoffe je 100 g |
 | `werkzeug/bls_umwandeln.py` | erzeugt diese Datei aus der Excel-Datei |
+| `generator/` | plant Gerichte mit einem Sprachmodell auf dem Mac, siehe unten |
 
 ## So rechnet die App
 
@@ -56,6 +57,44 @@ Woher die Startwerte kommen:
 
 Laufformel und Untergrenze sind Annahmen, keine Messwerte.
 
+## Gerichte-Generator (Probelauf)
+
+Ein Sprachmodell auf dem Mac denkt sich Gerichte aus und teilt sie in Zutaten auf. Das Programm sucht die Zutaten in den Grundlebensmitteln, errechnet die Mengen passend zum Ziel und prüft Nährwerte, Gemüse und No-Gos. Passt etwas nicht, bessert das Modell höchstens zweimal nach. Nährwerte stammen immer aus der Bibliothek, nie vom Modell. Noch startet man das Programm von Hand, mit der App ist es nicht verbunden.
+
+### Einrichten auf dem Mac
+
+Nötig ist der eingerichtete [llm_adapter](https://github.com/MarKaw04/llm_adapter) unter `~/llm_adapter`, samt Ollama und `uv`. Dieses Repository mit GitHub Desktop nach `~/kalorien_app` klonen.
+
+### Probelauf
+
+Zuerst ein einzelner Tag, dann alle zehn Tage und fünf einzelne Mahlzeiten:
+
+```shell
+cd ~/kalorien_app
+PYTHONPATH=~/llm_adapter uv run --python 3.13 python -m generator probelauf --nur 1
+```
+```shell
+PYTHONPATH=~/llm_adapter caffeinate -i uv run --python 3.13 python -m generator probelauf
+```
+
+`caffeinate -i` hält den Mac wach, solange das Programm läuft. Der Bericht liegt danach als `kalorien-probelauf.md` im Benutzerordner. Er wird nach jedem Tag gespeichert.
+
+### Eigener Plan
+
+```shell
+PYTHONPATH=~/llm_adapter uv run --python 3.13 python -m generator plan --kcal 2000 --eiweiss 150 --fett 65 --nicht "Fisch, Pilze"
+```
+
+- `--mahlzeit abend` plant nur eine Mahlzeit.
+- `--offen mittag abend` nennt die Mahlzeiten, die sich das Ziel noch teilen.
+- `--gern` und `--kochzeit` gibt es auch.
+
+### Gut zu wissen
+
+- **Regeln ändern:** Was ein gutes Gericht ist, wie sich der Tag aufteilt und wie genau das Ziel getroffen werden muss, steht in `generator/regeln.toml`.
+- **Langfuse:** Jeder Aufruf erscheint dort unter dem Namen `kalorien-generator` mit Eingabe und Ausgabe, wenn die Schlüssel des `llm_adapter` eingerichtet sind.
+- **No-Gos schützen nicht sicher vor Allergien.** Das Programm erkennt sie an Namen und Lebensmittelgruppen.
+
 ## Grundlebensmittel
 
 Quelle: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank. Karlsruhe. DOI: [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20251217-134202-0). Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de).
@@ -80,7 +119,7 @@ Scannen geht in Chrome auf Android, auf dem iPhone fehlt die Funktion im Browser
 npm test
 ```
 
-Nötig sind Node.js ab Version 22 und Python 3, zu installieren ist nichts.
+Nötig sind Node.js ab Version 22 und Python ab 3.11, zu installieren ist nichts.
 
 ## Lizenzen
 

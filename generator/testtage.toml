@@ -1,0 +1,114 @@
+# Erfundene Tage für den Probelauf. Kohlenhydrate füllen auf, was Eiweiß und Fett übrig lassen.
+
+[[tag]]
+name = "Abnehmen, Ruhetag"
+kcal = 1900
+eiweiss = 160
+fett = 60
+
+[[tag]]
+name = "Abnehmen, kein Fisch und keine Pilze"
+kcal = 2100
+eiweiss = 165
+fett = 70
+nicht = "Fisch, Pilze"
+gern = "Hähnchen, Reis, Paprika"
+
+[[tag]]
+name = "Halten, schnelle Küche"
+kcal = 2400
+eiweiss = 140
+fett = 80
+kochzeit_min = 20
+
+[[tag]]
+name = "Halten, ohne Milchprodukte"
+kcal = 2400
+eiweiss = 135
+fett = 80
+nicht = "Milchprodukte"
+
+[[tag]]
+name = "Lauftag, viele Kohlenhydrate"
+kcal = 3000
+eiweiss = 135
+fett = 85
+gern = "Nudeln, Kartoffeln"
+
+[[tag]]
+name = "Langer Lauf"
+kcal = 3400
+eiweiss = 140
+fett = 95
+
+[[tag]]
+name = "Muskelaufbau"
+kcal = 2800
+eiweiss = 145
+fett = 93
+gern = "Rind, Eier, Quark"
+
+[[tag]]
+name = "Halten, ohne Fleisch und Fisch"
+kcal = 2300
+eiweiss = 120
+fett = 77
+nicht = "Fleisch, Fisch"
+
+[[tag]]
+name = "Abnehmen, viele No-Gos"
+kcal = 2000
+eiweiss = 150
+fett = 65
+nicht = "Rosenkohl, Nüsse, Schweinefleisch, Oliven und Zwiebeln"
+kochzeit_min = 30
+
+[[tag]]
+name = "Halten, asiatisch"
+kcal = 2500
+eiweiss = 140
+fett = 80
+gern = "asiatische Küche, Lachs, Tofu"
+
+# Einzelne Mahlzeiten: Die Zahlen sind das, was vom Tag noch übrig ist. offen nennt die Mahlzeiten, die es sich teilen.
+[[mahlzeit]]
+name = "Frühstück, alles offen"
+plane = "fruehstueck"
+offen = ["fruehstueck", "mittag", "abend"]
+kcal = 2400
+eiweiss = 140
+fett = 80
+
+[[mahlzeit]]
+name = "Mittagessen, Abendessen noch offen"
+plane = "mittag"
+offen = ["mittag", "abend"]
+kcal = 1600
+eiweiss = 105
+fett = 52
+
+[[mahlzeit]]
+name = "Abendessen, nur noch wenig übrig"
+plane = "abend"
+offen = ["abend"]
+kcal = 550
+eiweiss = 45
+fett = 16
+
+[[mahlzeit]]
+name = "Abendessen nach langem Lauf"
+plane = "abend"
+offen = ["abend"]
+kcal = 1200
+eiweiss = 55
+fett = 32
+nicht = "Milchprodukte"
+
+[[mahlzeit]]
+name = "Mittagessen in 15 Minuten"
+plane = "mittag"
+offen = ["mittag", "abend"]
+kcal = 1500
+eiweiss = 100
+fett = 50
+kochzeit_min = 15

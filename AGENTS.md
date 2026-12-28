@@ -26,7 +26,7 @@ Antworte El Marc auf Deutsch und erkläre Änderungen in einfachen Worten.
 
 - Zweck: Kalorien und Makros auf dem Handy tracken, mit einem Tagesziel aus Grundumsatz, Beruf, Sport und aktuellem Ziel. Anmeldung und Supabase-Datenbank sind dieselben wie in `kraft_app`.
 - Programm starten: `python3 -m http.server 8000`, dann http://localhost:8000 öffnen. Veröffentlicht wird über GitHub Pages aus `main`.
-- Tests ausführen: `npm test` (Node.js ab Version 22 und Python 3, nichts zu installieren)
+- Tests ausführen: `npm test` (Node.js ab Version 22 und Python ab 3.11, nichts zu installieren)
 - Besonderheiten:
   - Das Repository ist für die Öffentlichkeit gedacht. Essen, Gewicht, E-Mail-Adressen und geheime Schlüssel gehören nie hinein. Adresse und Publishable key in `einstellungen.js` dürfen bekannt sein.
   - Der Schutz liegt in den Zugriffsregeln der Datenbank. Jede neue Tabelle braucht welche. Das SQL führt El Marc selbst aus.

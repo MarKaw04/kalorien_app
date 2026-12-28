@@ -1,0 +1,121 @@
+# Was ein gutes Gericht ausmacht. Zahlen und Sätze lassen sich ändern, ohne zu programmieren.
+
+# Diese Sätze bekommt das Modell mitgeschickt.
+regeln = [
+  "Denk dir ein normales, alltagstaugliches Gericht aus, das man so aus Kochbüchern kennt. Keine ungewöhnlichen Kombinationen.",
+  "Koch frisch und einfach, mit Zutaten aus einem gewöhnlichen deutschen Supermarkt.",
+  "Jede Mahlzeit hat eine Eiweißquelle, zum Beispiel Fleisch, Fisch, Eier, Milchprodukte oder Hülsenfrüchte.",
+  "Mittags und abends gehören mindestens 150 g Gemüse dazu, morgens passt Obst.",
+  "Nimm möglichst Vollkorn und wenig stark Verarbeitetes. Keine Eiweißpulver.",
+]
+
+gemuese_mindestens = 150      # Gramm, mittags und abends
+gemuese_codes = ["G", "K7"]   # so beginnen Gemüse und Pilze im Bundeslebensmittelschlüssel
+ballaststoffe_am_tag = 30     # Gramm, Richtwert der DGE. Wird nur gemeldet.
+
+# So teilt sich das Tagesziel auf. Sind Mahlzeiten schon gegessen, teilen sich die übrigen den Rest im selben Verhältnis.
+[anteile]
+fruehstueck = 25
+mittag = 40
+abend = 35
+
+# So weit darf ein Gericht vom Ziel abweichen, in Prozent
+[genauigkeit]
+kcal = 5
+eiweiss = 10
+kohlenhydrate = 10
+fett = 10
+
+# So weit darf das Programm die Mengen des Modells ändern, 0.5 heißt höchstens halbieren
+[mengen]
+kleinster_faktor = 0.5
+groesster_faktor = 2.0
+
+# No-Gos, die für mehrere Lebensmittel stehen. Andere No-Gos sucht das Programm direkt im Namen der Zutat.
+#   namen:   so kann das No-Go eingegeben sein
+#   codes:   so beginnen die Codes der Lebensmittel, die dazugehören
+#   woerter: Zutaten mit diesen Wörtern gehören auch dazu
+#   ausser:  Zutaten mit diesen Wörtern gehören nicht dazu
+[[gruppe]]
+namen = ["Fisch", "Meeresfrüchte", "Schalentiere", "Krebstiere"]
+codes = ["T", "Q7"]
+woerter = ["fisch", "lachs", "forelle", "hering", "makrele", "sardine", "sardelle", "kabeljau", "dorsch", "garnele", "krabbe", "scampi", "shrimp", "muschel", "krebs", "auster", "anchovis"]
+ausser = ["lachsschinken"]
+
+[[gruppe]]
+namen = ["Fleisch"]
+codes = ["U", "V", "W", "Q8"]
+woerter = ["fleisch", "schinken", "speck", "wurst", "salami", "hackfleisch", "hähnchen", "huhn", "pute", "rind", "schwein", "kalb", "lamm", "ente", "gans"]
+ausser = ["fruchtfleisch", "tofuwurst", "rinde"]
+
+[[gruppe]]
+namen = ["Schwein", "Schweinefleisch"]
+codes = ["U02"]
+woerter = ["schwein", "speck", "schinken", "salami", "mettwurst", "bacon", "kassler"]
+ausser = ["putenschinken"]
+
+[[gruppe]]
+namen = ["Geflügel"]
+codes = ["V4", "V6"]
+woerter = ["geflügel", "hähnchen", "huhn", "hühner", "pute", "truthahn", "ente", "gans"]
+ausser = ["hühnerei"]
+
+[[gruppe]]
+namen = ["Ei", "Eier"]
+codes = ["E1"]
+woerter = ["ei", "eier", "hühnerei", "eigelb", "eiklar", "mayonnaise"]
+ausser = []
+
+[[gruppe]]
+namen = ["Milch", "Milchprodukte", "Laktose", "Lactose", "Kuhmilch"]
+codes = ["M", "Q6"]
+woerter = ["milch", "käse", "quark", "joghurt", "sahne", "schmand", "skyr", "butter", "molke", "mozzarella", "parmesan", "feta", "kefir"]
+ausser = ["kokosmilch", "sojamilch", "hafermilch", "mandelmilch", "erdnussbutter", "butternut", "alternative", "laktosefrei"]
+
+[[gruppe]]
+namen = ["Käse"]
+codes = ["M0", "M3", "M4", "M5", "M6", "M78"]
+woerter = ["käse", "mozzarella", "parmesan", "feta", "gouda", "ricotta", "halloumi"]
+ausser = []
+
+[[gruppe]]
+namen = ["Nüsse", "Nuss", "Schalenfrüchte"]
+codes = ["H1", "H21", "H22", "H23"]
+woerter = ["nuss", "nüsse", "mandel", "pistazie", "cashew", "pekan"]
+ausser = ["muskatnuss", "kokosnuss", "kokosmilch"]
+
+[[gruppe]]
+namen = ["Pilze", "Pilz"]
+codes = ["K7"]
+woerter = ["pilz", "champignon", "pfifferling", "shiitake", "seitling", "trüffel"]
+ausser = []
+
+[[gruppe]]
+namen = ["Hülsenfrüchte"]
+codes = ["H7", "G75", "G77"]
+woerter = ["linse", "bohne", "erbse", "lupine", "tofu", "soja", "hummus"]
+ausser = []
+
+[[gruppe]]
+namen = ["Soja"]
+codes = ["H861", "G750"]
+woerter = ["soja", "tofu", "tempeh", "edamame", "miso"]
+ausser = []
+
+[[gruppe]]
+namen = ["Gluten", "Weizen"]
+codes = ["B", "D"]
+woerter = ["weizen", "dinkel", "roggen", "gerste", "graupen", "grünkern", "hafer", "couscous", "bulgur", "teigwaren", "nudel", "spaghetti", "brot", "brötchen", "paniermehl", "seitan", "grieß", "sojasauce", "sojasoße"]
+ausser = ["glutenfrei", "reisnudel", "glasnudel", "buchweizen"]
+
+[[gruppe]]
+namen = ["Oliven", "Olive"]
+codes = ["H5"]
+woerter = ["olive"]
+ausser = ["olivenöl"]
+
+[[gruppe]]
+namen = ["Zwiebeln", "Zwiebel"]
+codes = ["G48"]
+woerter = ["zwiebel", "schalotte"]
+ausser = []
