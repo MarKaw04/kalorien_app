@@ -71,7 +71,7 @@ fieldset{border:0;padding:0;margin:0}main>fieldset{margin-bottom:16px}legend{fon
 .einstellungen .wahl{grid-template-columns:repeat(2,1fr)}
 .feldknopf{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.feldknopf button{min-height:48px}
 .portion{margin-top:8px}
-.anlegen{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.anlegen{display:grid;grid-template-columns:1fr 1fr;gap:8px}.anlegen button{padding-inline:4px}
 /* Eigene Lebensmittel und Gerichte */
 main h2{margin:32px 0 8px}main>h2:first-child,.leer h2,.mahl h2{margin:0}main>h2:first-child{margin-bottom:8px}
 form>label:first-child,.feldknopf label{margin-top:0}.abstand{margin-top:24px}
