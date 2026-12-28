@@ -63,18 +63,18 @@ Ein Sprachmodell auf dem Mac denkt sich Gerichte aus und teilt sie in Zutaten au
 
 ### Einrichten auf dem Mac
 
-Nötig ist der eingerichtete [llm_adapter](https://github.com/MarKaw04/llm_adapter) unter `~/llm_adapter`, samt Ollama und `uv`. Dieses Repository mit GitHub Desktop nach `~/kalorien_app` klonen.
+Nötig ist der eingerichtete [llm_adapter](https://github.com/MarKaw04/llm_adapter) unter `~/GitHub/llm_adapter`, samt Ollama und `uv`. Dieses Repository mit GitHub Desktop nach `~/GitHub/kalorien_app` klonen.
 
 ### Probelauf
 
 Zuerst ein einzelner Tag, dann alle zehn Tage und fünf einzelne Mahlzeiten:
 
 ```shell
-cd ~/kalorien_app
-PYTHONPATH=~/llm_adapter uv run --python 3.13 python -m generator probelauf --nur 1
+cd ~/GitHub/kalorien_app
+PYTHONPATH=~/GitHub/llm_adapter uv run --python 3.13 python -m generator probelauf --nur 1
 ```
 ```shell
-PYTHONPATH=~/llm_adapter caffeinate -i uv run --python 3.13 python -m generator probelauf
+PYTHONPATH=~/GitHub/llm_adapter caffeinate -i uv run --python 3.13 python -m generator probelauf
 ```
 
 `caffeinate -i` hält den Mac wach, solange das Programm läuft. Der Bericht liegt danach als `kalorien-probelauf.md` im Benutzerordner. Er wird nach jedem Tag gespeichert.
@@ -82,7 +82,7 @@ PYTHONPATH=~/llm_adapter caffeinate -i uv run --python 3.13 python -m generator 
 ### Eigener Plan
 
 ```shell
-PYTHONPATH=~/llm_adapter uv run --python 3.13 python -m generator plan --kcal 2000 --eiweiss 150 --fett 65 --nicht "Fisch, Pilze"
+PYTHONPATH=~/GitHub/llm_adapter uv run --python 3.13 python -m generator plan --kcal 2000 --eiweiss 150 --fett 65 --nicht "Fisch, Pilze"
 ```
 
 - `--mahlzeit abend` plant nur eine Mahlzeit.
