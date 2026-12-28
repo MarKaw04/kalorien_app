@@ -1,0 +1,6 @@
+{
+  "name": "kalorien_app",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test && python3 -m unittest discover tests" }
+}
