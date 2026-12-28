@@ -17,16 +17,19 @@ ANDERS = {
     "basmatireis": "reis poliert", "jasminreis": "reis poliert", "mohre": "karotte", "hahnchen": "hahnchen brustfilet",
     "hahnchenbrust": "hahnchen brustfilet", "huhnerbrust": "hahnchen brustfilet", "putenbrust": "pute brust", "nudel": "teigwaren",
     "pasta": "teigwaren", "spaghetti": "teigwaren", "penne": "teigwaren", "vollkornnudel": "vollkornteigwaren",
-    "vollkornspaghetti": "vollkornteigwaren", "vollkornpenne": "vollkornteigwaren", "paprika": "gemusepaprika",
+    "vollkornspaghetti": "vollkornteigwaren", "vollkornpenne": "vollkornteigwaren", "vollkornpasta": "vollkornteigwaren", "paprika": "gemusepaprika",
     "rinderhack": "rind hackfleisch", "rinderhackfleisch": "rind hackfleisch", "zwiebel": "speisezwiebel", "ol": "olivenol",
     "butter": "sussrahmbutter", "erdnussbutter": "erdnussmus", "hafermilch": "haferdrink", "sojamilch": "sojadrink",
     "mandelmilch": "mandeldrink", "lauchzwiebel": "fruhlingszwiebel", "toast": "weizentoastbrot", "nusse": "nuss",
     "walnusse": "walnuss", "haselnusse": "haselnuss", "erdnusse": "erdnuss", "putenbrustfilet": "pute brust",
     "rote": "rot", "roter": "rot", "gelbe": "gelb", "grune": "grun", "gruner": "grun", "weisse": "weiss", "schwarze": "schwarz",
+    "gekochte": "gekocht", "gekochter": "gekocht", "gekochtes": "gekocht", "passierte": "passiert", "fusilli": "teigwaren",
+    "vollkornfusilli": "vollkornteigwaren", "rinderfilet": "rind filet", "rindersteak": "rind steak", "putenschnitzel": "pute brust",
 }
 # Sagt nichts darüber, um welches Lebensmittel es geht
 ZUSATZ = {"konserve", "dose", "glas", "frisch", "frische", "gehackt", "gehackte", "gerieben", "mager", "abgetropft", "fett", "natur"}
-# Die Mengen des Modells sind roh gewogen. Zubereitete Einträge kommen nur dran, wenn es keinen rohen gibt.
+# Die Mengen des Modells sind roh gewogen. Zubereitete Einträge kommen nur dran, wenn es keinen rohen gibt
+# oder die Zutat selbst so heißt, zum Beispiel „Linsen, gekocht“.
 ZUBEREITET = re.compile(r"gekocht|gebraten|gedünstet|geschmort|gebacken|gegrillt|pochiert|frittiert|gegart|gedämpft|gargezogen|gratiniert")
 
 
@@ -78,8 +81,8 @@ class Bibliothek:
         for i, rang in self._teile(name).items():
             treffer.setdefault(i, 90 + rang)
         einfach = {i: r for i, r in treffer.items() if self.alle[i].code[:1] not in "XY"} or treffer  # X und Y sind Gerichte
-        roh = {i: r for i, r in einfach.items() if not ZUBEREITET.search(self.alle[i].name)} or einfach
-        folge = sorted(roh.items(), key=lambda t: (t[1], len(self.alle[t[0]].name), self.alle[t[0]].name))
+        roh = {} if ZUBEREITET.search(name.lower()) else {i: r for i, r in einfach.items() if not ZUBEREITET.search(self.alle[i].name)}
+        folge = sorted((roh or einfach).items(), key=lambda t: (t[1], len(self.alle[t[0]].name), self.alle[t[0]].name))
         return [self.alle[i] for i, _ in folge[:KANDIDATEN]]
 
     def eindeutig(self, name):
@@ -122,7 +125,8 @@ class Bibliothek:
 def _fassungen(name):
     """Der Name mit den Wörtern des Schlüssels, dann ohne Zusätze, dann jedes längere Wort für sich."""
     def uebersetzt(text):
-        return [teil for w in schlicht(text).split() for teil in (ANDERS.get(w) or ANDERS.get(einzahl(w)) or einzahl(w)).split()]
+        teile = [teil for w in schlicht(text).split() for teil in (ANDERS.get(w) or ANDERS.get(einzahl(w)) or einzahl(w)).split()]
+        return sorted(teile, key=lambda t: t == "gekocht")  # „gekochte Linsen“ stehen als „Linse reif, gekocht“ im Schlüssel
 
     fassungen = [uebersetzt(name), uebersetzt(re.split(r"[,(]", name)[0]), *([w] for w in uebersetzt(name) if len(w) > 3 and w not in ZUSATZ)]
     return [f for i, f in enumerate(fassungen) if f and f not in fassungen[:i]]

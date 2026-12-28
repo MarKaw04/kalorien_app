@@ -58,6 +58,10 @@ class Suche(unittest.TestCase):
     def test_nur_rohe_eintraege_wenn_es_sie_gibt(self):
         self.assertFalse([l.name for l in BIB.suche("Kartoffeln") if "gekocht" in l.name])
 
+    def test_ausdruecklich_gekochtes(self):
+        for name, erwartet in {"Linsen, gekocht": "Linse reif, gekocht", "gekochte Kichererbsen": "Kichererbse reif, gekocht", "Vollkornpasta": "Vollkornteigwaren eifrei, roh"}.items():
+            self.assertEqual(BIB.suche(name)[0].name, erwartet, name)
+
     def test_eigene_lebensmittel_zaehlen_mit(self):
         self.assertEqual(Bibliothek.lade([["x1", "Omas Brotaufstrich", 200, 10, 10, 13, None]]).eindeutig("Omas Brotaufstrich").code, "x1")
 
@@ -76,6 +80,13 @@ class Mengen(unittest.TestCase):
         self.assertGreaterEqual(gemuese(nachher, REGELN), 150)
         for (_, a), (_, b) in zip(vorher, nachher):
             self.assertTrue(a * 0.5 - 2.5 <= b <= a * 2 + 2.5)
+
+    def test_hoechstens_300_g_von_einem_gemuese(self):
+        # Ohne die Grenze kamen für dieses Abendessen 400 g Brokkoli heraus.
+        ziel = {"kcal": 665, "eiweiss": 56, "kohlenhydrate": 63, "fett": 21}
+        vorher = [(BIB.suche(n)[0], g) for n, g in {"Lachsfilet": 120, "Vollkornpasta": 55, "Brokkoli": 200, "Olivenöl": 5}.items()]
+        self.assertEqual(passe_an(vorher, ziel, REGELN, 150)[2][1], 300)
+        self.assertEqual(passe_an([(vorher[2][0], 900)], ziel, REGELN, 150)[0][1], 300)
 
     def test_abweichung_sagt_was_fehlt(self):
         werte = {**ZIEL, "eiweiss": 35, "fett": 40}

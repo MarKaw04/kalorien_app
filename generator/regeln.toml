@@ -7,9 +7,13 @@ regeln = [
   "Jede Mahlzeit hat eine Eiweißquelle, zum Beispiel Fleisch, Fisch, Eier, Milchprodukte oder Hülsenfrüchte.",
   "Mittags und abends gehören mindestens 150 g Gemüse dazu, morgens passt Obst.",
   "Nimm möglichst Vollkorn und wenig stark Verarbeitetes. Keine Eiweißpulver.",
+  "Höchstens sieben Zutaten außer den Gewürzen: eine Eiweißquelle als Hauptzutat, eine Beilage, dazu Gemüse oder Obst. Nimm keine weitere Zutat in kleiner Menge dazu, nur um das Ziel zu treffen.",
+  "Jede Zutat kommt in der Zubereitung vor.",
+  "Nimm Skyr, Magerquark oder Naturjoghurt statt griechischem Joghurt, denn für ihn fehlen die Nährwerte.",
 ]
 
 gemuese_mindestens = 150      # Gramm, mittags und abends
+gemuese_hoechstens = 300      # Gramm von einer Sorte
 gemuese_codes = ["G", "K7"]   # so beginnen Gemüse und Pilze im Bundeslebensmittelschlüssel
 ballaststoffe_am_tag = 30     # Gramm, Richtwert der DGE. Wird nur gemeldet.
 

@@ -25,7 +25,7 @@ Antworte auf Deutsch als JSON:
 {{"name": "Name des Gerichts", "zutaten": [{{"name": "Zutat", "gramm": 100}}], "gewuerze": ["Salz"], "zubereitung": ["Schritt 1", "Schritt 2"]}}"""
 
 ORDNE_ZU = """Zu jeder Zutat stehen im Text nummerierte Einträge aus einer Lebensmittelliste. Wähle je Zutat den Eintrag, der dasselbe Lebensmittel meint.
-- Nimm die rohe oder trockene Form. Bei Konserven nimm die abgetropfte Konserve.
+- Nimm die rohe oder trockene Form, außer die Zutat heißt ausdrücklich gekocht oder gebraten. Bei Konserven nimm die abgetropfte Konserve.
 - Nennt die Zutat keine Sorte, nimm die übliche.
 - Meint kein Eintrag dasselbe Lebensmittel, antworte mit 0. Rate nicht.
 Antworte als JSON mit der Zutat und der Nummer, zum Beispiel {"Reis": 2, "Tofu": 0}"""
