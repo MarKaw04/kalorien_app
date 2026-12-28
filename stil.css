@@ -7,15 +7,15 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/24px Barlow,system-ui,sans-serif;overflow-x:clip}
-button,input{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:44px;border:1.5px solid var(--edge);border-radius:10px;padding:8px 16px;background:var(--field);font-weight:600;cursor:pointer}
 button.haupt{background:var(--top);border-color:var(--top);color:#fff}
 button.breit{width:100%;margin-top:12px;min-height:52px}
 button:disabled{opacity:.6;cursor:default}
 :focus-visible{outline:3px solid var(--act);outline-offset:2px}
-input{width:100%;min-height:48px;border:1px solid var(--rand);border-radius:10px;background:var(--field);padding:8px 12px}
+input,select,textarea{width:100%;min-height:48px;border:1px solid var(--rand);border-radius:10px;background:var(--field);padding:8px 12px}
 ::placeholder{color:var(--soft);opacity:1}
-label{display:block;font-weight:600;margin-top:16px}label input{margin-top:4px;font-weight:400}
+label{display:block;font-weight:600;margin-top:16px}label :is(input,select,textarea){margin-top:4px;font-weight:400}
 .w{max-width:600px;margin:auto;padding-inline:16px}
 header{border-bottom:1px solid var(--line);padding-block:16px}
 .reihe{display:flex;gap:8px;align-items:center;justify-content:space-between}.reihe button{flex:none}
@@ -28,7 +28,7 @@ section{border:1.5px solid var(--edge);border-radius:12px;margin-bottom:8px}sect
 .zeile{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:start;background:none;border:0;padding:8px 16px;font-weight:400}
 .zeile>span:first-child{flex:1;overflow-wrap:anywhere}.offen .zeile>span:first-child{font-weight:600}
 .je{flex:none;color:var(--soft);font-size:14px}.je b{font:700 20px/24px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
-.pfeil{flex:none;stroke:var(--act);fill:none;stroke-width:2.5}.offen .pfeil{transform:rotate(90deg)}
+.pfeil{flex:none;stroke:var(--act);fill:none;stroke-width:2.5}[aria-expanded=true] .pfeil{transform:rotate(90deg)}
 .einzeln{padding:0 16px 16px}.einzeln label{margin-top:4px}
 #menge{font:700 24px/1 "Barlow Condensed",sans-serif}
 .kcal{margin-top:16px;color:var(--soft)}.kcal strong{font:700 36px/40px "Barlow Condensed",sans-serif;color:var(--ink)}
@@ -68,10 +68,16 @@ fieldset{border:0;padding:0;margin:0}main>fieldset{margin-bottom:16px}legend{fon
 .wahl button{position:relative;padding:4px;font-size:14px;line-height:20px}
 .wahl button[aria-pressed=true]{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act);background:var(--bg)}
 .wahl button[aria-pressed=true]::before{content:"";position:absolute;top:6px;right:8px;width:8px;height:4px;border:solid var(--act);border-width:0 0 2.5px 2.5px;transform:rotate(-45deg)}
-.einstellungen .wahl{grid-template-columns:repeat(2,1fr)}
 .feldknopf{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.feldknopf button{min-height:48px}
 .portion{margin-top:8px}
 .anlegen{display:grid;grid-template-columns:1fr 1fr;gap:8px}.anlegen button{padding-inline:4px}
+/* Tagesziel */
+.summe .kcal{display:flex;align-items:baseline;gap:4px}.summe .kcal span{margin-left:auto;color:var(--ink);font-weight:600}
+i.rest{background:var(--line)}
+.weg-zum-ziel{margin-top:16px}.posten{display:flex;align-items:center;gap:8px;min-height:32px}.posten span{flex:1}.posten b{font:700 20px/24px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.posten.ganz{border-top:1px solid var(--line);margin:4px 0 8px;padding-top:8px;min-height:44px;font-weight:600}
+#ziel .wahl button,.zweier button{font-size:16px}.einstellungen .wahl,.zweier{grid-template-columns:repeat(2,1fr)}
+#vorschau{margin:24px 0 0}.kasten b{font-weight:600}.kasten p{margin-top:4px}
 /* Barcode */
 .suchzeile{display:grid;grid-template-columns:1fr auto;gap:8px}.scan{display:flex;align-items:center;gap:8px;padding:8px 12px}
 .kamera{border-radius:12px;overflow:hidden;background:#000;margin-bottom:12px}.kamera video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}

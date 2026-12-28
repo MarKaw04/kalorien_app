@@ -3,6 +3,7 @@ import * as L from './lebensmittel.js';
 import * as R from './rechnen.js';
 import * as S from './speicher.js';
 import * as B from './barcode.js';
+import * as Z from './ziel.js';
 import { ADRESSE, SCHLUESSEL } from './einstellungen.js';
 
 const TREFFER = 40; // so viele Treffer stehen höchstens da
@@ -15,6 +16,8 @@ const FELDER = [['kcal', 'Kalorien', 'kcal', 900], ['eiweiss', 'Eiweiß', 'g', 1
 const db = window.supabase.createClient(ADRESSE, SCHLUESSEL, { global: { fetch: (url, o) => fetch(url, { ...o, signal: AbortSignal.timeout(WARTEZEIT) }) } });
 let bls = null; // Grundlebensmittel, null solange niemand angemeldet ist
 let eigenes = null; // { lebensmittel, gerichte, zuletzt } aus der Datenbank
+let einstellungen = null; // { athlet, ziele, vorlieben }
+let tagesdaten = null; // Sport und Gewicht des gezeigten Tages, null beim Laden
 let eintraege = null; // Einträge des gezeigten Tages, null beim Laden
 let tagFehler = null; // warum der Tag nicht geladen wurde
 let ort = null; // was gerade zu sehen und eingetippt ist
@@ -67,10 +70,39 @@ const GRAU = '<div class="grau"></div>';
 // Anteile der drei Makros an den Kalorien als Balken, darunter die Zahlen. „fehlt“ nennt je Nährwert die Lebensmittel ohne Angabe.
 function makros(werte, fehlt = {}) {
   const anteil = { eiweiss: (werte.eiweiss ?? 0) * 4, kohlenhydrate: (werte.kohlenhydrate ?? 0) * 4, fett: (werte.fett ?? 0) * 9 };
-  const luecken = MAKROS.filter(([n]) => fehlt[n]?.length);
   return `<div class="balken" aria-hidden="true">${MAKROS.map(([n]) => `<i class="${n}" style="flex-grow:${anteil[n]}"></i>`).join('')}</div>
     <dl>${MAKROS.map(([n, name]) => `<div><dt><i class="${n}"></i>${name}</dt><dd>${inGramm(werte[n])}</dd>${fehlt[n]?.length ? '<dd class="s">unvollständig</dd>' : ''}</div>`).join('')}</dl>
-    ${luecken.map(([n, name]) => `<p class="s luecke">Die Angabe zu ${name} fehlt bei ${h([...new Set(fehlt[n])].join(', '))}. Tatsächlich war es also mehr.</p>`).join('')}`;
+    ${lueckenText(fehlt)}`;
+}
+const lueckenText = (fehlt) => MAKROS.filter(([n]) => fehlt[n]?.length).map(([n, name]) => `<p class="s luecke">Die Angabe zu ${name} fehlt bei ${h([...new Set(fehlt[n])].join(', '))}. Tatsächlich war es also mehr.</p>`).join('');
+
+// --- Tagesziel: { ziel, fehlt, kg, sport, plan }. plan ist null, solange ein Ziel oder eine Angabe fehlt.
+function rechnung(ziel = Z.zielAm(einstellungen.ziele, ort.tag)) {
+  const bis = ort.tag < heute() ? ort.tag : heute(), { athlet } = einstellungen;
+  const kg = Z.gewicht(tagesdaten.messungen, plusTage(bis, -6)), fehlt = Z.fehlend({ kg, athlet });
+  if (!ziel || fehlt.length) return { ziel, fehlt, kg, plan: null };
+  const sport = Z.sport(tagesdaten, { tag: ort.tag, heute: heute(), kg, kraftKcal: ziel.kraft_kcal });
+  return { ziel, fehlt, kg, sport, plan: Z.tagesziel({ ziel, kg, jahre: Z.alter(athlet.geburtsdatum, ort.tag), geschlecht: athlet.geschlecht, einheiten: sport }) };
+}
+const uebrig = (rest, einheit) => (Math.round(rest) >= 0 ? `noch ${zahl(rest)}${einheit}` : `${zahl(-rest)}${einheit} drüber`);
+function tagesstand() {
+  const { ziel, fehlt, kg, sport, plan } = rechnung();
+  if (!plan) return `<div class="summe">${summe(eintraege, ' gegessen')}</div>${fehlt.length && ziel
+    ? `<div class="kasten"><b>Für dein Tagesziel fehlt noch etwas</b>${fehlt.map((t) => `<p>Es fehlt ${t}.</p>`).join('')}</div>`
+    : '<button class="breit" data-tu="bearbeiteZiel">Tagesziel einstellen</button>'}`;
+  const { werte, fehlt: luecken } = R.summe(eintraege), faktor = { eiweiss: 4, kohlenhydrate: 4, fett: 9 };
+  const energie = MAKROS.reduce((s, [n]) => s + werte[n] * faktor[n], 0) || 1, gesamt = Math.max(plan.kcal, werte.kcal);
+  const zeilen = [['Grundumsatz', plan.grund], [`Beruf, Faktor ${zahl(ziel.beruf, 1)}`, plan.beruf],
+    ...sport.map((e) => [e.art === 'lauf' ? `Lauf, ${zahl(e.km, 1)} km${e.geplant ? ', geplant' : ''}` : e.art === 'kraft' ? `Krafttraining ${e.name}${e.geplant ? ', geplant' : ''}` : e.name, e.kcal, e.id]),
+    ...(plan.plus ? [[Z.ARTEN[ziel.art].name, plan.plus]] : []), ...(plan.angehoben ? [['Angehoben, nie unter dem Grundumsatz', plan.kcal - plan.grund - plan.beruf - plan.plus - sport.reduce((s, e) => s + e.kcal, 0)]] : [])];
+  return `<div class="summe"><p class="kcal"><strong>${zahl(werte.kcal)}</strong> von ${zahl(plan.kcal)} kcal<span>${uebrig(plan.kcal - werte.kcal, '')}</span></p>
+    <div class="balken" aria-hidden="true">${MAKROS.map(([n]) => `<i class="${n}" style="flex-grow:${(werte[n] * faktor[n] / energie) * werte.kcal}"></i>`).join('')}<i class="rest" style="flex-grow:${gesamt - werte.kcal}"></i></div>
+    <dl>${MAKROS.map(([n, name]) => `<div><dt><i class="${n}"></i>${name}</dt><dd>${inGramm(werte[n])}</dd><dd class="s">von ${zahl(plan[n])} g</dd><dd class="s">${luecken[n].length ? 'unvollständig' : uebrig(plan[n] - werte[n], ' g')}</dd></div>`).join('')}</dl>${lueckenText(luecken)}</div>
+    <section class="weg-zum-ziel"><button class="zeile" data-tu="rechnung" aria-expanded="${!!ort.rechnung}"><span>So entsteht das Ziel</span>${PFEIL}</button>
+    ${ort.rechnung ? `<div class="einzeln">${zeilen.map(([name, kcal, id]) => `<div class="posten"><span>${h(name)}</span><b>${kcal < 0 ? '−' : ''}${zahl(Math.abs(kcal))}</b>${id ? `<button class="rund" data-tu="loescheAktivitaet" data-id="${id}" aria-label="${h(name)} entfernen">${KREUZ}</button>` : ''}</div>`).join('')}
+      <div class="posten ganz"><span>Tagesziel in kcal</span><b>${zahl(plan.kcal)}</b></div>
+      <p class="s">Gerechnet mit ${zahl(kg, 1)} kg.${plan.hart ? ' An diesem Tag zählt ein harter Lauf, deshalb mehr Kohlenhydrate und weniger Fett.' : ''}</p>
+      <button class="breit" data-tu="aktivitaet">Anderen Sport hinzufügen</button></div>` : ''}</section>`;
 }
 const summe = (liste, zusatz = '') => { const { werte, fehlt } = R.summe(liste); return `<p class="kcal"><strong>${zahl(werte.kcal)}</strong> kcal${zusatz}</p>${makros(werte, fehlt)}`; };
 function ergebnis(l) {
@@ -106,7 +138,7 @@ const nichtErreichbar = (fehler) => seite('<h1>Kalorien</h1>', `<div class="leer
 const tagInhalt = () => (tagFehler
   ? `<div class="leer"><h2>Der Tag lässt sich nicht laden</h2><p>${h(klartext(tagFehler))}</p></div><button class="breit" data-tu="ladeTag">Noch einmal versuchen</button>`
   : !eintraege ? GRAU.repeat(5)
-    : `<div class="summe">${summe(eintraege, ' gegessen')}</div>${MAHLZEITEN.map(([m, name]) => {
+    : `${tagesstand()}${MAHLZEITEN.map(([m, name]) => {
       const liste = eintraege.filter((e) => e.mahlzeit === m);
       return `<div class="mahl"><h2>${name}</h2>${liste.length ? `<span class="je"><b>${zahl(R.summe(liste).werte.kcal)}</b> kcal</span>` : ''}</div>${liste.map(zeileEintrag).join('') || nichts('Noch nichts eingetragen')}`;
     }).join('')}`);
@@ -115,7 +147,7 @@ const ANSICHTEN = {
       <label class="datum"><b>${tagName(ort.tag)}</b><small>${tagText(ort.tag)}</small><input type="date" id="datum" value="${ort.tag}" aria-label="Tag wählen"></label>
       <button class="rund" data-tu="tag" data-n="1" aria-label="Nächster Tag">${VOR}</button>
       <div class="menue"><button class="rund" data-tu="hauptmenue" aria-label="Weitere Möglichkeiten" aria-expanded="${ort.hauptmenue}">${PUNKTE}</button>
-      ${ort.hauptmenue ? '<div><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
+      ${ort.hauptmenue ? '<div><button data-tu="ziele">Ziel und Beruf</button><button data-tu="vorlieben">Vorlieben</button><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
   `${tagInhalt()}<footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App. Gescannte Produkte: <a href="https://world.openfoodfacts.org">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</footer>`,
   `<button class="haupt breit" data-tu="eintragen" ${eintraege ? '' : 'disabled'}>Essen eintragen</button>`),
 
@@ -161,6 +193,75 @@ const ANSICHTEN = {
       ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheEigenes">Gericht löschen</button></div>'}`);
   },
 };
+Object.assign(ANSICHTEN, {
+  ziele: () => seite(kopfZurueck('Ziel und Beruf', 'Jedes Ziel gilt ab seinem Datum'),
+    `${einstellungen.ziele.map((z) => `<section><button class="zeile" data-tu="bearbeiteZiel" data-id="${z.id}"><span>${Z.ARTEN[z.art].name}<small>ab ${volltag(z.ab)}${z === Z.zielAm(einstellungen.ziele, heute()) ? ', gilt gerade' : ''}</small></span>${PFEIL}</button></section>`).join('') || nichts('Noch kein Ziel. Stell eins ein, dann rechnet die App dein Tagesziel aus.')}
+    <button class="haupt breit" data-tu="bearbeiteZiel">Neues Ziel einstellen</button>`),
+
+  ziel() {
+    const f = ort.formular;
+    return seite(kopfZurueck(f.neu ? 'Neues Ziel' : 'Ziel ändern'), `<form id="ziel" novalidate>
+      <fieldset><legend>Ziel</legend><div class="wahl zweier">${Object.entries(Z.ARTEN).map(([art, { name }]) => `<button type="button" data-tu="zielArt" data-m="${art}" aria-pressed="${art === f.art}">${name}</button>`).join('')}</div></fieldset>
+      <label>Gilt ab<input type="date" data-feld="ab" id="f-ab" value="${f.ab}"></label>
+      ${['abnehmen', 'aufbau'].includes(f.art) ? `<h2>Tempo</h2><p class="s">Mit Zielgewicht und Termin rechnet die App das Tempo aus. Beides darf leer bleiben.</p>
+        <div class="zwei">${feld(['zielgewicht_kg', 'Zielgewicht', 'kg'])}<label>Termin<input type="date" data-feld="bis" id="f-bis" value="${f.bis}"></label></div>${feld(ZIELFELDER[f.art === 'abnehmen' ? 'tempo_prozent' : 'kcal_plus'])}` : ''}
+      <h2>Verteilung</h2><p class="s">Kohlenhydrate sind der Rest.</p><div class="zwei">${['eiweiss_je_kg', 'fett_prozent', ...(f.art === 'wettkampf' ? ['fett_prozent_hart'] : [])].map((n) => feld(ZIELFELDER[n])).join('')}</div>
+      <h2>Beruf und Krafttraining</h2><label>Dein Beruf, ohne Sport<select data-feld="beruf" id="f-beruf"><option value="">Bitte wählen</option>${Z.BERUFE.map(([faktor, name]) => `<option value="${faktor}" ${String(faktor) === f.beruf ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+      ${feld(ZIELFELDER.kraft_kcal)}
+      <div class="kasten" id="vorschau" role="status">${zielVorschau()}</div>
+      ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheZiel">Ziel löschen</button></div>'}`);
+  },
+
+  vorlieben() {
+    const f = ort.formular;
+    return seite(kopfZurueck('Vorlieben', 'Für die Essensvorschläge, die später kommen'), `<form id="vorlieben" novalidate>
+      <label>Das esse ich nicht<textarea data-feld="nicht" id="f-nicht" rows="3">${h(f.nicht)}</textarea></label><p class="s">Zum Beispiel Unverträglichkeiten oder was du nicht magst.</p>
+      <label>Das esse ich gern<textarea data-feld="gern" id="f-gern" rows="3">${h(f.gern)}</textarea></label>
+      <label>Höchstens so lange kochen (Minuten)<input data-feld="kochzeit_min" id="f-kochzeit_min" inputmode="numeric" autocomplete="off" value="${h(f.kochzeit_min)}"></label>
+      ${rot()}<button class="haupt breit">Speichern</button></form>`);
+  },
+
+  aktivitaet: () => seite(kopfZurueck('Anderer Sport', `${tagName(ort.tag)}, ${tagText(ort.tag)}`), `<form id="aktivitaet" novalidate><p class="s">Läufe und Krafttrainings zählt die App von selbst.</p>
+    ${namensfeld()}${feld(['kcal', 'Verbrauch', 'kcal'])}<p class="s">Den Wert zeigt zum Beispiel deine Uhr nach der Aktivität.</p>${rot()}<button class="haupt breit">Speichern</button></form>`),
+});
+const volltag = (tag) => alsDatum(tag).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+// Name, Einheit und größter Wert
+const ZIELFELDER = {
+  tempo_prozent: ['tempo_prozent', 'Abnahme je Woche', '% vom Gewicht', 3], kcal_plus: ['kcal_plus', 'Überschuss am Tag', 'kcal', 2000],
+  eiweiss_je_kg: ['eiweiss_je_kg', 'Eiweiß', 'g je kg', 5], fett_prozent: ['fett_prozent', 'Fett', '% der kcal', 100],
+  fett_prozent_hart: ['fett_prozent_hart', 'Fett bei hartem Lauf', '%', 100], kraft_kcal: ['kraft_kcal', 'Je Krafttraining', 'kcal', 2000],
+};
+const zielFelder = (art) => [...Object.keys(Z.ARTEN[art].werte), 'kraft_kcal'];
+// Das Formular als Ziel. Ungültige Felder sind undefined.
+function alsZiel({ id, ab, art, beruf, zielgewicht_kg, bis, ...f }) {
+  const mitTermin = ['abnehmen', 'aufbau'].includes(art);
+  return { id, ab, art, beruf: beruf ? +beruf : null, tempo_prozent: null, kcal_plus: null, fett_prozent_hart: null,
+    ...Object.fromEntries(zielFelder(art).map((n) => [n, L.wert(f[n], ZIELFELDER[n][3]) ?? undefined])),
+    zielgewicht_kg: mitTermin ? L.wert(zielgewicht_kg, 300) : null, bis: (mitTermin && bis) || null };
+}
+// Mit Zielgewicht und Termin: das Tempo ausrechnen und ins Feld schreiben. Liefert einen Text, wenn das nicht geht.
+function setzeTempo() {
+  const f = ort.formular, z = alsZiel(f), kg = Z.gewicht(tagesdaten.messungen, plusTage(heute(), -6));
+  if (!z.zielgewicht_kg || !z.bis || !z.ab || kg == null) return '';
+  const tage = Math.round((alsDatum(z.bis) - alsDatum(z.ab)) / 864e5), ab = z.art === 'abnehmen';
+  if (tage < 1) return 'Der Termin muss nach dem Beginn liegen.';
+  if (ab ? z.zielgewicht_kg >= kg : z.zielgewicht_kg <= kg) return `Das Zielgewicht muss ${ab ? 'unter' : 'über'} deinem Gewicht von ${zahl(kg, 1)} kg liegen.`;
+  const kcal = Z.noetig(kg, z.zielgewicht_kg, tage), n = ab ? 'tempo_prozent' : 'kcal_plus';
+  f[n] = alsText(ab ? Math.round(Z.alsTempo(kcal, kg) * 100) / 100 : Math.round(kcal));
+  $(`#f-${n}`).value = f[n];
+  return '';
+}
+function zielVorschau() {
+  const z = alsZiel(ort.formular), { fehlt, kg } = rechnung(null);
+  if (fehlt.length) return `<b>Es fehlt noch etwas</b>${fehlt.map((t) => `<p>Es fehlt ${t}.</p>`).join('')}`;
+  if (!z.beruf || Object.values(z).includes(undefined)) return '<p>Wähl deinen Beruf und füll die Felder aus, dann steht hier dein Tagesziel.</p>';
+  const { athlet } = einstellungen, p = Z.tagesziel({ ziel: z, kg, jahre: Z.alter(athlet.geburtsdatum, heute()), geschlecht: athlet.geschlecht, einheiten: [] });
+  const jeWoche = Math.abs(p.plus) * 7 / Z.KCAL_JE_KG;
+  return `<b>Tag ohne Sport: ${zahl(p.kcal)} kcal</b><p>${zahl(p.eiweiss)} g Eiweiß, ${zahl(p.kohlenhydrate)} g Kohlenhydrate, ${zahl(p.fett)} g Fett. An Trainingstagen kommt der Sport dazu.</p>
+    ${p.plus && !p.angehoben ? `<p>Das sind ${zahl(Math.abs(p.plus))} kcal ${p.plus < 0 ? 'weniger' : 'mehr'}, als du verbrauchst, also etwa ${zahl(jeWoche, 1)} kg in der Woche.</p>` : ''}
+    ${z.art === 'abnehmen' && z.tempo_prozent > Z.TEMPO_WARNUNG ? '<p><b>Das ist zu schnell.</b> Über 1 % vom Gewicht in der Woche verlierst du auch Muskeln und Leistung. Wähl einen späteren Termin oder ein kleineres Tempo.</p>' : ''}
+    ${p.angehoben ? '<p>Eigentlich wären es noch weniger, aber das Ziel liegt nie unter deinem Grundumsatz. Du nimmst also langsamer ab als eingestellt.</p>' : ''}`;
+}
 const namensfeld = () => `<label>Name<input data-feld="name" id="f-name" autocomplete="off" value="${h(ort.formular.name)}"></label>`;
 const feld = ([n, name, einheit]) => `<label>${name} (${einheit})<input data-feld="${n}" id="f-${n}" inputmode="decimal" autocomplete="off" value="${h(ort.formular[n])}"></label>`;
 function zweifel() {
@@ -285,12 +386,13 @@ $('#frage').addEventListener('cancel', (e) => { if (laeuft) e.preventDefault(); 
 
 async function ladeTag() {
   const tag = ort.tag;
-  eintraege = tagFehler = null;
+  eintraege = tagesdaten = tagFehler = null;
   zeige();
-  let neu = null, fehler = null;
-  try { neu = await S.ladeTag(db, tag); } catch (f) { fehler = f; }
+  let neu = null, sport = null, fehler = null;
+  try { [neu, sport] = await Promise.all([S.ladeTag(db, tag), S.ladeSport(db, tag, { morgen: plusTage(tag, 1), bisHeute: tag < heute() ? tag : heute() })]); } catch (f) { fehler = f; }
   if (ort?.tag !== tag) return; // inzwischen ist ein anderer Tag gewählt
   eintraege = neu;
+  tagesdaten = sport;
   tagFehler = fehler;
   zeige();
 }
@@ -309,6 +411,33 @@ const AKTIONEN = {
     zeigeAnmeldung();
   },
   zurueck: () => zurueck(),
+  rechnung() { ort.rechnung = !ort.rechnung; zeige(); $('[data-tu=rechnung]').focus({ preventScroll: true }); },
+  ziele() { ort.hauptmenue = false; gehe('ziele'); },
+  bearbeiteZiel({ id }) {
+    const z = einstellungen.ziele.find((x) => x.id === id), jetzt = Z.zielAm(einstellungen.ziele, heute()), art = z?.art ?? 'halten';
+    const werte = z ?? { ...Z.ARTEN.halten.werte, kraft_kcal: jetzt?.kraft_kcal ?? Z.KRAFT_KCAL, beruf: jetzt?.beruf };
+    gehe('ziel', { formular: { id: id ?? crypto.randomUUID(), neu: !id, art, ab: z?.ab ?? heute(), bis: z?.bis ?? '', beruf: String(werte.beruf ?? ''),
+      ...Object.fromEntries([...Object.keys(ZIELFELDER), 'zielgewicht_kg'].map((n) => [n, alsText(werte[n])])) } });
+  },
+  zielArt({ m }) {
+    Object.assign(ort.formular, { art: m, zielgewicht_kg: '', bis: '' }, Object.fromEntries(Object.entries(Z.ARTEN[m].werte).map(([n, w]) => [n, alsText(w)])));
+    zeige();
+    $(`[data-m="${m}"]`).focus({ preventScroll: true });
+  },
+  loescheZiel() {
+    const { id, art, ab } = ort.formular;
+    frage('Ziel löschen?', `${Z.ARTEN[art].name} ab ${volltag(ab)}. Für diese Tage gilt dann wieder das Ziel davor.`, () => S.loescheZiel(db, id),
+      () => zurueck(() => { einstellungen.ziele = einstellungen.ziele.filter((z) => z.id !== id); }));
+  },
+  vorlieben() {
+    ort.hauptmenue = false;
+    gehe('vorlieben', { formular: { ...einstellungen.vorlieben, kochzeit_min: alsText(einstellungen.vorlieben.kochzeit_min) } });
+  },
+  aktivitaet: () => gehe('aktivitaet', { formular: { id: crypto.randomUUID(), name: '', kcal: '' } }),
+  loescheAktivitaet({ id }) {
+    const a = tagesdaten.aktivitaeten.find((x) => x.id === id);
+    frage('Sport löschen?', `${a.name}, ${zahl(a.kcal)} kcal`, () => S.loescheAktivitaet(db, id), () => { tagesdaten.aktivitaeten = tagesdaten.aktivitaeten.filter((x) => x !== a); zeige(); });
+  },
   hauptmenue() { ort.hauptmenue = !ort.hauptmenue; zeige(); },
   tag({ n }) { waehleTag(plusTage(ort.tag, +n)); $(`[data-tu=tag][data-n="${n}"]`).focus(); },
   eigenes() { ort.hauptmenue = false; gehe('eigenes'); },
@@ -381,6 +510,10 @@ document.addEventListener('input', (e) => {
   if (id === 'menge') { ort.menge = value; $('#ergebnis').innerHTML = ergebnis(ort.ansicht === 'tag' ? R.jeHundert(offener()) : finde(ort.offen)); }
   if (dataset.feld) ort.formular[dataset.feld] = value;
   if (dataset.zutat) ort.formular.zutaten[+dataset.zutat].menge = value;
+  if (ort?.ansicht === 'ziel' && dataset.feld) {
+    if (['zielgewicht_kg', 'bis', 'ab'].includes(dataset.feld)) { const text = setzeTempo(); if (text) meldung.textContent = text; }
+    $('#vorschau').innerHTML = zielVorschau();
+  }
   if (ort?.ansicht === 'lebensmittel' && dataset.feld) $('#zweifel').innerHTML = zweifel();
   if (dataset.zutat) { $('#ganz').innerHTML = ganzes(); $('#gewichtText').textContent = gewichtText(); }
 });
@@ -432,6 +565,29 @@ const FORMULARE = {
     const l = { id, name: f.name.trim(), ...werte, ...(neu && f.barcode && { barcode: f.barcode, quelle: f.quelle }) };
     if (await speichere(knopf, () => S.speichereLebensmittel(db, l))) gespeichert('lebensmittel', { ...eigenes.lebensmittel.find((x) => x.id === id), ...l });
   },
+  async ziel(knopf) {
+    const f = ort.formular, z = alsZiel(f), falschesFeld = zielFelder(f.art).find((n) => z[n] === undefined);
+    if (!z.ab) return falsch('Wähl, ab wann das Ziel gilt.', '#f-ab');
+    if (z.zielgewicht_kg === undefined) return falsch('Zielgewicht: Gib eine Zahl in kg ein oder lass das Feld leer.', '#f-zielgewicht_kg');
+    const tempo = setzeTempo();
+    if (tempo) return falsch(tempo, '#f-zielgewicht_kg');
+    if (falschesFeld) { const [n, name, , max] = ZIELFELDER[falschesFeld]; return falsch(`${name}: Gib eine Zahl zwischen 0 und ${max} ein.`, `#f-${n}`); }
+    if (!z.beruf) return falsch('Wähl deinen Beruf aus.', '#f-beruf');
+    if (einstellungen.ziele.some((x) => x.ab === z.ab && x.id !== z.id)) return falsch(`Ab ${volltag(z.ab)} gibt es schon ein Ziel. Ändere das vorhandene oder wähl ein anderes Datum.`, '#f-ab');
+    if (await speichere(knopf, () => S.speichereZiel(db, z))) zurueck(() => { einstellungen.ziele = [...einstellungen.ziele.filter((x) => x.id !== z.id), z].sort((a, b) => b.ab.localeCompare(a.ab)); });
+  },
+  async vorlieben(knopf) {
+    const f = ort.formular, minuten = L.wert(f.kochzeit_min, 600);
+    if (minuten === undefined || minuten === 0 || minuten % 1) return falsch('Kochzeit: Gib ganze Minuten zwischen 1 und 600 ein oder lass das Feld leer.', '#f-kochzeit_min');
+    const neu = { nicht: f.nicht.trim(), gern: f.gern.trim(), kochzeit_min: minuten };
+    if (await speichere(knopf, () => S.speichereVorlieben(db, neu))) zurueck(() => { einstellungen.vorlieben = neu; });
+  },
+  async aktivitaet(knopf) {
+    const f = ort.formular, kcal = L.gramm(f.kcal), a = { id: f.id, name: f.name.trim(), kcal };
+    if (!a.name) return falsch('Gib einen Namen ein, zum Beispiel Radfahren.', '#f-name');
+    if (!kcal) return falsch('Verbrauch: Gib eine Zahl zwischen 1 und 5000 ein.', '#f-kcal');
+    if (await speichere(knopf, () => S.speichereAktivitaet(db, { ...a, tag: ort.tag }))) zurueck(() => { tagesdaten.aktivitaeten.push(a); });
+  },
   nummer() {
     const ean = B.nummer($('#ean').value);
     if (ean) return findeBarcode(ean);
@@ -472,7 +628,7 @@ document.addEventListener('submit', (e) => {
 // --- Start
 function zeigeAnmeldung(text) {
   schalteKameraAus();
-  bls = eigenes = eintraege = ort = null;
+  bls = eigenes = einstellungen = tagesdaten = eintraege = ort = null;
   stapel = [];
   if ($('#frage').open) $('#frage').close();
   $('#app').innerHTML = anmeldung(text);
@@ -487,9 +643,10 @@ async function starte() {
       await db.auth.signOut({ scope: 'local' });
       return zeigeAnmeldung('Dieses Konto hat keinen Zugriff.');
     }
-    const [zeilen, geladen] = await Promise.all([ladeBibliothek(), S.ladeEigenes(db)]);
+    const [zeilen, geladen, eingestellt] = await Promise.all([ladeBibliothek(), S.ladeEigenes(db), S.ladeEinstellungen(db)]);
     bls = L.bibliothek(zeilen);
     eigenes = geladen;
+    einstellungen = eingestellt;
     stapel = [];
     if (history.state?.tiefe) history.go(-history.state.tiefe); // Reste von vor dem Neuladen
     ort = { ansicht: 'tag', tag: heute(), ...LEER };

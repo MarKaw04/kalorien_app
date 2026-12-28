@@ -46,3 +46,30 @@ export const loescheLebensmittel = (db, id) => hole(db.from('essen_lebensmittel'
 export const speichereGericht = (db, { id, name, gewicht_g, zutaten }) => hole(db.rpc('essen_gericht_speichern', {
   g_id: id, g_name: name, g_gewicht: gewicht_g, g_zutaten: zutaten.map((z) => ({ ...verweis(z), gramm: z.gramm })) }));
 export const loescheGericht = (db, id) => hole(db.from('essen_gerichte').delete().eq('id', id));
+
+// --- Tagesziel
+const ZIEL = 'id,ab,art,beruf,kraft_kcal,tempo_prozent,kcal_plus,eiweiss_je_kg,fett_prozent,fett_prozent_hart,zielgewicht_kg,bis';
+export async function ladeEinstellungen(db) {
+  const [athlet, ziele, vorlieben] = await Promise.all([
+    hole(db.from('athleten').select('geburtsdatum,geschlecht').limit(1)),
+    hole(db.from('essen_ziele').select(ZIEL).order('ab', { ascending: false })),
+    hole(db.from('essen_vorlieben').select('nicht,gern,kochzeit_min').limit(1)),
+  ]);
+  return { athlet: athlet[0] ?? null, ziele, vorlieben: vorlieben[0] ?? { nicht: '', gern: '', kochzeit_min: null } };
+}
+// Alles, was an einem Tag in das Ziel eingeht. Das Gewicht reicht höchstens bis heute.
+export async function ladeSport(db, tag, { morgen, bisHeute }) {
+  const [laeufe, einheiten, kraft, aktivitaeten, messungen] = await Promise.all([
+    hole(db.from('laeufe').select('typ,strecke_m,strecke_gezaehlt_m').gte('beginn', tag).lt('beginn', morgen)),
+    hole(db.from('einheiten').select('typ,strecke_km,status').eq('datum', tag)),
+    hole(db.from('kraft_trainings').select('name,erledigt').eq('datum', tag)),
+    hole(db.from('essen_sport').select('id,name,kcal').eq('tag', tag).order('name')),
+    hole(db.from('gewicht').select('datum,gewicht_kg').lte('datum', bisHeute).order('datum', { ascending: false }).limit(7)),
+  ]);
+  return { laeufe, einheiten, kraft, aktivitaeten, messungen };
+}
+export const speichereZiel = (db, ziel) => hole(db.from('essen_ziele').upsert(ziel));
+export const loescheZiel = (db, id) => hole(db.from('essen_ziele').delete().eq('id', id));
+export const speichereVorlieben = (db, vorlieben) => hole(db.from('essen_vorlieben').upsert(vorlieben));
+export const speichereAktivitaet = (db, aktivitaet) => hole(db.from('essen_sport').upsert(aktivitaet));
+export const loescheAktivitaet = (db, id) => hole(db.from('essen_sport').delete().eq('id', id));
