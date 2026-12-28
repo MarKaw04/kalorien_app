@@ -15,7 +15,7 @@ try:
     import langfuse_adapter
     from llm_adapter import Fehler, bearbeite
 except ImportError:
-    sys.exit("Der llm_adapter fehlt. Stell PYTHONPATH=~/llm_adapter vor den Befehl, siehe README.")
+    sys.exit("Der llm_adapter fehlt. Stell PYTHONPATH=~/GitHub/llm_adapter vor den Befehl, siehe README.")
 
 TESTTAGE = Path(__file__).with_name("testtage.toml")
 QUELLE = "kalorien-generator"  # unter diesem Namen stehen die Aufrufe in Langfuse
