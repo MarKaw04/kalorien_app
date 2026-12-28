@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import * as Z from '../ziel.js';
 
 const heute = '2026-12-28', person = { kg: 84.2, jahre: 38, geschlecht: 'männlich' };
-const ziel = (art, mehr) => ({ art, ab: '2026-12-01', beruf: 1.4, ...Z.ARTEN[art].werte, ...mehr });
+const ziel = (art, mehr) => ({ art, ab: '2026-12-01', beruf: 1.4, ...Z.ARTEN[art].werte, kg_je_woche: Z.mitTempo(art) ? Z.startTempo(art, person.kg) : null, ...mehr });
 const leer = { laeufe: [], einheiten: [], kraft: [], aktivitaeten: [] };
-const tag = (daten, t = heute) => Z.sport({ ...leer, ...daten }, { tag: t, heute, kg: person.kg, kraftKcal: 250 });
+const tag = (daten, t = heute) => Z.sport({ ...leer, ...daten }, { tag: t, heute, kg: person.kg, kraftMinuten: 60 });
 const rechne = (z, einheiten = []) => Z.tagesziel({ ...person, ziel: z, einheiten });
 const lauf = (typ, km) => ({ typ, strecke_km: km, status: 'geplant' });
 const rund = (wert, soll) => assert.equal(Math.round(wert / 10) * 10, soll);
@@ -22,14 +22,14 @@ test('Grundumsatz: Frauen ohne den Zuschlag für Männer, Alter zählt am Geburt
   assert.equal(Z.alter('1990-12-29', '2026-12-29'), 36);
 });
 
-test('Abnehmen: 0,5 % in der Woche sind 463 kcal weniger, Eiweiß 2,2 g je kg', () => {
+test('Abnehmen: 0,4 kg pro Woche sind 440 kcal weniger, Eiweiß 2,2 g je kg', () => {
   const z = rechne(ziel('abnehmen'));
-  assert.equal(Math.round(z.plus), -463);
+  assert.equal(Math.round(z.plus), -440);
   assert.equal(z.eiweiss.toFixed(1), '185.2');
 });
 
-test('Muskelaufbau: 350 kcal mehr', () => {
-  assert.equal(Math.round(rechne(ziel('aufbau')).kcal - rechne(ziel('halten')).kcal), 350);
+test('Muskelaufbau: 0,3 kg pro Woche sind 330 kcal mehr', () => {
+  assert.equal(Math.round(rechne(ziel('aufbau')).kcal - rechne(ziel('halten')).kcal), 330);
 });
 
 test('Wettkampf: an harten Lauftagen weniger Fett und mehr Kohlenhydrate, an lockeren nicht', () => {
@@ -45,17 +45,25 @@ test('Makros ergeben zusammen die Kalorien', () => {
 });
 
 test('Untergrenze: nie unter dem Grundumsatz', () => {
-  const z = rechne(ziel('abnehmen', { tempo_prozent: 1.5 }));
+  const z = rechne(ziel('abnehmen', { kg_je_woche: 1.3 }));
   assert.equal(z.kcal, z.grund);
   assert.equal(z.angehoben, true);
   assert.equal(rechne(ziel('abnehmen')).angehoben, false);
 });
 
-test('Tempo aus Zielgewicht und Termin, Warnung ab 1 % in der Woche', () => {
-  const kcal = Z.noetig(84.2, 80, 70); // 4,2 kg in 10 Wochen
-  assert.equal(Math.round(kcal), -462);
-  assert.equal(Z.alsTempo(kcal, 84.2).toFixed(2), '0.50');
-  assert.ok(Z.alsTempo(Z.noetig(84.2, 80, 28), 84.2) > Z.TEMPO_WARNUNG);
+test('Tempo: Startwert nach Gewicht, Warnung über 1 % vom Gewicht in der Woche', () => {
+  assert.equal(Z.startTempo('abnehmen', 84.2), 0.4);
+  assert.equal(Z.startTempo('abnehmen', 60), 0.3);
+  assert.equal(Z.startTempo('abnehmen', null), 0.4);
+  assert.equal(Z.hoechstens(84.2), 0.8);
+  assert.equal(Z.zuSchnell(Z.hoechstens(84.2), 84.2), false);
+  assert.equal(Z.zuSchnell(0.9, 84.2), true);
+});
+
+test('Krafttraining zählt nach Dauer und Gewicht, 60 Minuten bei 84 kg rund 210 kcal', () => {
+  rund(Z.kraftKcal(60, 84), 210);
+  assert.equal(Z.kraftKcal(90, 80), 300);
+  assert.equal(Math.round(tag({ kraft: [{ name: 'OK', erledigt: true }] })[0].kcal), 211);
 });
 
 test('Neues Ziel gilt ab seinem Datum, alte Tage behalten das alte', () => {

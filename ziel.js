@@ -3,15 +3,17 @@
 export const KCAL_JE_KG = 7700; // so viel Energie steckt in 1 kg Körpergewicht
 export const LAUF = 1; // kcal je kg Körpergewicht und Kilometer
 export const TEMPO_WARNUNG = 1; // % Körpergewicht je Woche
+export const KRAFT = 2.5; // kcal je kg Körpergewicht und Stunde Krafttraining, ohne den Ruheverbrauch
+export const KRAFT_MINUTEN = 60;
 
 // Startwerte, jeder lässt sich in der App ändern
 export const ARTEN = {
-  halten: { name: 'Gewicht halten', werte: { eiweiss_je_kg: 1.8, fett_prozent: 30 } },
-  abnehmen: { name: 'Abnehmen', werte: { tempo_prozent: 0.5, eiweiss_je_kg: 2.2, fett_prozent: 30 } },
-  aufbau: { name: 'Muskelaufbau', werte: { kcal_plus: 350, eiweiss_je_kg: 1.8, fett_prozent: 30 } },
-  wettkampf: { name: 'Wettkampf', werte: { eiweiss_je_kg: 1.8, fett_prozent: 30, fett_prozent_hart: 25 } },
+  halten: { name: 'Gewicht halten', text: 'Du isst so viel, wie du verbrauchst.', werte: { eiweiss_je_kg: 1.8, fett_prozent: 30 } },
+  abnehmen: { name: 'Abnehmen', text: 'Du isst weniger, als du verbrauchst. Viel Eiweiß schützt dabei die Muskeln.', werte: { eiweiss_je_kg: 2.2, fett_prozent: 30 } },
+  aufbau: { name: 'Muskelaufbau', text: 'Du isst etwas mehr, als du verbrauchst. Dazu gehört Krafttraining.', werte: { eiweiss_je_kg: 1.8, fett_prozent: 30 } },
+  // Das weiche Trennzeichen lässt das lange Wort auf schmalen Knöpfen umbrechen.
+  wettkampf: { name: 'Wettkampf\u00ADvorbereitung', text: 'Du isst so viel, wie du verbrauchst. An harten und langen Lauftagen gibt es mehr Kohlenhydrate und weniger Fett.', werte: { eiweiss_je_kg: 1.8, fett_prozent: 30, fett_prozent_hart: 25 } },
 };
-export const KRAFT_KCAL = 250;
 // Aktivitätsstufen der DGE, ohne Sport
 export const BERUFE = [
   [1.4, 'Nur im Sitzen, zum Beispiel Büro'],
@@ -36,14 +38,14 @@ export function gewicht(messungen, ab) {
 }
 
 // Sport eines Tages als Liste { name, kcal, hart }. Ein gelaufener Lauf ersetzt den geplanten, vergangene Pläne zählen nicht.
-export function sport({ laeufe, einheiten, kraft, aktivitaeten }, { tag, heute, kg, kraftKcal }) {
+export function sport({ laeufe, einheiten, kraft, aktivitaeten }, { tag, heute, kg, kraftMinuten }) {
   const vorbei = tag < heute;
   const gelaufen = laeufe.map((l) => ({ typ: l.typ, km: (l.strecke_gezaehlt_m ?? l.strecke_m ?? 0) / 1000 }));
   const geplant = vorbei || gelaufen.length ? [] : einheiten.filter((e) => e.status === 'geplant').map((e) => ({ typ: e.typ, km: e.strecke_km ?? 0, geplant: true }));
   const training = kraft.filter((k) => k.erledigt || !vorbei);
   return [
     ...[...gelaufen, ...geplant].map((l) => ({ art: 'lauf', ...l, kcal: l.km * kg * LAUF, hart: !/easy|locker|regenerat/i.test(l.typ) })),
-    ...training.map((k) => ({ art: 'kraft', name: k.name, geplant: !k.erledigt, kcal: kraftKcal, hart: false })),
+    ...training.map((k) => ({ art: 'kraft', name: k.name, geplant: !k.erledigt, kcal: kraftKcal(kraftMinuten, kg), hart: false })),
     ...aktivitaeten.map((a) => ({ art: 'hand', id: a.id, name: a.name, kcal: a.kcal, hart: false })),
   ];
 }
@@ -58,15 +60,18 @@ export const fehlend = ({ kg, athlet }) => [
   !['männlich', 'weiblich'].includes(athlet?.geschlecht) && 'dein Geschlecht (männlich oder weiblich). Es gehört in Supabase in die Tabelle athleten',
 ].filter(Boolean);
 
-export const defizit = (tempoProzent, kg) => (tempoProzent / 100) * kg * KCAL_JE_KG / 7;
-// Nötige kcal am Tag, um bis zum Termin von kg auf zielKg zu kommen. Negativ heißt weniger essen.
-export const noetig = (kg, zielKg, tage) => ((zielKg - kg) * KCAL_JE_KG) / tage;
-export const alsTempo = (kcalAmTag, kg) => (Math.abs(kcalAmTag) * 7 * 100) / KCAL_JE_KG / kg;
+// Tempo in kg pro Woche. Nur diese beiden Ziele haben eins.
+export const mitTempo = (art) => art === 'abnehmen' || art === 'aufbau';
+export const amTag = (kgJeWoche) => (kgJeWoche * KCAL_JE_KG) / 7;
+export const startTempo = (art, kg) => (art === 'aufbau' ? 0.3 : Math.round((kg ?? 80) * 0.05) / 10); // Abnehmen: 0,5 % vom Gewicht
+export const hoechstens = (kg) => Math.floor((kg * TEMPO_WARNUNG) / 10) / 10; // kg pro Woche, auf 0,1 abgerundet
+export const zuSchnell = (kgJeWoche, kg) => kgJeWoche > (kg * TEMPO_WARNUNG) / 100;
+export const kraftKcal = (minuten, kg) => (KRAFT * kg * minuten) / 60;
 
 export function tagesziel({ ziel, kg, jahre, geschlecht, einheiten }) {
   const grund = grundumsatz(kg, jahre, geschlecht), beruf = grund * (ziel.beruf - 1);
   const bewegung = einheiten.reduce((s, e) => s + e.kcal, 0);
-  const plus = ziel.art === 'abnehmen' ? -defizit(ziel.tempo_prozent, kg) : ziel.art === 'aufbau' ? ziel.kcal_plus : 0;
+  const plus = mitTempo(ziel.art) ? amTag(ziel.kg_je_woche) * (ziel.art === 'abnehmen' ? -1 : 1) : 0;
   const rechnerisch = grund + beruf + bewegung + plus, kcal = Math.max(grund, rechnerisch);
   const hart = ziel.art === 'wettkampf' && einheiten.some((e) => e.hart);
   const eiweiss = ziel.eiweiss_je_kg * kg, fett = (kcal * (hart ? ziel.fett_prozent_hart : ziel.fett_prozent)) / 100 / 9;

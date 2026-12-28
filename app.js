@@ -61,6 +61,7 @@ const ZURUECK = strich('M12 2L5 9l7 7'), VOR = strich('M6 2l7 7-7 7'), KREUZ = s
 const BARCODE = '<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M2 1v16M7 1v16M11 1v16M17 1v16M22 1v16"/></svg>';
 const PFEIL = '<svg class="pfeil" width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="M2 2l7 7-7 7"/></svg>';
 const PUNKTE = '<svg class="voll" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="3" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="9" cy="15" r="2"/></svg>';
+const INFOZEICHEN = strich('M9 8v7M9 3v2.5');
 const BLASE = strich('M2 3h14v9H9l-4 4v-4H2z');
 const FEEDBACK = `<button class="rund" data-tu="feedback" aria-label="Feedback geben" title="Feedback geben">${BLASE}</button>`; // steht in jeder Ansicht oben rechts
 const seite = (kopf, inhalt, unten = '') => `<header><div class="w">${kopf}</div></header><main class="w">${inhalt}</main>${unten ? `<div class="unten"><div class="w">${unten}</div></div>` : ''}`;
@@ -83,7 +84,7 @@ function rechnung(ziel = Z.zielAm(einstellungen.ziele, ort.tag)) {
   const bis = ort.tag < heute() ? ort.tag : heute(), { athlet } = einstellungen;
   const kg = Z.gewicht(tagesdaten.messungen, plusTage(bis, -6)), fehlt = Z.fehlend({ kg, athlet });
   if (!ziel || fehlt.length) return { ziel, fehlt, kg, plan: null };
-  const sport = Z.sport(tagesdaten, { tag: ort.tag, heute: heute(), kg, kraftKcal: ziel.kraft_kcal });
+  const sport = Z.sport(tagesdaten, { tag: ort.tag, heute: heute(), kg, kraftMinuten: ziel.kraft_minuten });
   return { ziel, fehlt, kg, sport, plan: Z.tagesziel({ ziel, kg, jahre: Z.alter(athlet.geburtsdatum, ort.tag), geschlecht: athlet.geschlecht, einheiten: sport }) };
 }
 const uebrig = (rest, einheit) => (Math.round(rest) >= 0 ? `noch ${zahl(rest)}${einheit}` : `${zahl(-rest)}${einheit} drüber`);
@@ -91,7 +92,7 @@ function tagesstand() {
   const { ziel, fehlt, kg, sport, plan } = rechnung();
   if (!plan) return `<div class="summe">${summe(eintraege, ' gegessen')}</div>${fehlt.length && ziel
     ? `<div class="kasten"><b>Für dein Tagesziel fehlt noch etwas</b>${fehlt.map((t) => `<p>Es fehlt ${t}.</p>`).join('')}</div>`
-    : '<button class="breit" data-tu="bearbeiteZiel">Tagesziel einstellen</button>'}`;
+    : `<button class="breit" data-tu="${einstellungen.ziele.length ? 'bearbeiteZiel' : 'start'}">Tagesziel einstellen</button>`}`;
   const { werte, fehlt: luecken } = R.summe(eintraege), faktor = { eiweiss: 4, kohlenhydrate: 4, fett: 9 };
   const energie = MAKROS.reduce((s, [n]) => s + werte[n] * faktor[n], 0) || 1, gesamt = Math.max(plan.kcal, werte.kcal);
   const zeilen = [['Grundumsatz', plan.grund], [`Beruf, Faktor ${zahl(ziel.beruf, 1)}`, plan.beruf],
@@ -137,8 +138,8 @@ const anmeldung = (text = '') => seite('<h1>Kalorien</h1><p>Melde dich mit dem K
 const nichtErreichbar = (fehler) => seite('<h1>Kalorien</h1>', `<div class="leer"><h2>Die App ist gerade nicht erreichbar</h2><p>${h(klartext(fehler))}</p></div>
   <button class="haupt breit" data-tu="neuLaden">Noch einmal versuchen</button>`);
 
-const tagInhalt = () => (tagFehler
-  ? `<div class="leer"><h2>Der Tag lässt sich nicht laden</h2><p>${h(klartext(tagFehler))}</p></div><button class="breit" data-tu="ladeTag">Noch einmal versuchen</button>`
+const nichtGeladen = () => `<div class="leer"><h2>Der Tag lässt sich nicht laden</h2><p>${h(klartext(tagFehler))}</p></div><button class="breit" data-tu="ladeTag">Noch einmal versuchen</button>`;
+const tagInhalt = () => (tagFehler ? nichtGeladen()
   : !eintraege ? GRAU.repeat(5)
     : `${tagesstand()}${MAHLZEITEN.map(([m, name]) => {
       const liste = eintraege.filter((e) => e.mahlzeit === m);
@@ -197,6 +198,10 @@ const ANSICHTEN = {
   },
 };
 Object.assign(ANSICHTEN, {
+  start: () => seite(`<div class="titel"><div><h1>Was ist dein Ziel?</h1><p>Daraus rechnet die App aus, wie viel du am Tag essen kannst</p></div>${FEEDBACK}</div>`,
+    `${tagFehler ? nichtGeladen() : Object.entries(Z.ARTEN).map(([art, { name, text }]) => `<section><button class="zeile" data-tu="bearbeiteZiel" data-art="${art}" ${tagesdaten ? '' : 'disabled'}><span><b>${name}</b><small>${text}</small></span>${PFEIL}</button></section>`).join('')}
+    <button class="breit" data-tu="spaeter">Später einstellen</button>`),
+
   ziele: () => seite(kopfZurueck('Ziel und Beruf', 'Jedes Ziel gilt ab seinem Datum'),
     `${einstellungen.ziele.map((z) => `<section><button class="zeile" data-tu="bearbeiteZiel" data-id="${z.id}"><span>${Z.ARTEN[z.art].name}<small>ab ${volltag(z.ab)}${z === Z.zielAm(einstellungen.ziele, heute()) ? ', gilt gerade' : ''}</small></span>${PFEIL}</button></section>`).join('') || nichts('Noch kein Ziel. Stell eins ein, dann rechnet die App dein Tagesziel aus.')}
     <button class="haupt breit" data-tu="bearbeiteZiel">Neues Ziel einstellen</button>`),
@@ -204,13 +209,12 @@ Object.assign(ANSICHTEN, {
   ziel() {
     const f = ort.formular;
     return seite(kopfZurueck(f.neu ? 'Neues Ziel' : 'Ziel ändern'), `<form id="ziel" novalidate>
-      <fieldset><legend>Ziel</legend><div class="wahl zweier">${Object.entries(Z.ARTEN).map(([art, { name }]) => `<button type="button" data-tu="zielArt" data-m="${art}" aria-pressed="${art === f.art}">${name}</button>`).join('')}</div></fieldset>
+      <fieldset><legend>Ziel</legend><div class="wahl zweier">${Object.entries(Z.ARTEN).map(([art, { name }]) => `<button type="button" data-tu="zielArt" data-m="${art}" aria-pressed="${art === f.art}">${name}</button>`).join('')}</div></fieldset><p class="s unter">${Z.ARTEN[f.art].text}</p>
       <label>Gilt ab<input type="date" data-feld="ab" id="f-ab" value="${f.ab}"></label>
-      ${['abnehmen', 'aufbau'].includes(f.art) ? `<h2>Tempo</h2><p class="s">Mit Zielgewicht und Termin rechnet die App das Tempo aus. Beides darf leer bleiben.</p>
-        <div class="zwei">${feld(['zielgewicht_kg', 'Zielgewicht', 'kg'])}<label>Termin<input type="date" data-feld="bis" id="f-bis" value="${f.bis}"></label></div>${feld(ZIELFELDER[f.art === 'abnehmen' ? 'tempo_prozent' : 'kcal_plus'])}` : ''}
-      <h2>Verteilung</h2><p class="s">Kohlenhydrate sind der Rest.</p><div class="zwei">${['eiweiss_je_kg', 'fett_prozent', ...(f.art === 'wettkampf' ? ['fett_prozent_hart'] : [])].map((n) => feld(ZIELFELDER[n])).join('')}</div>
+      ${Z.mitTempo(f.art) ? `<h2>Tempo</h2>${feld(['kg_je_woche', f.art === 'abnehmen' ? 'So viel will ich pro Woche abnehmen' : 'So viel will ich pro Woche zunehmen', 'kg'])}<div class="s unter" id="tempo" role="status">${tempoText()}</div>` : ''}
+      <h2>Verteilung</h2><p class="s">Was Eiweiß und Fett übrig lassen, füllen Kohlenhydrate.</p><div class="zwei">${['eiweiss_je_kg', 'fett_prozent', ...(f.art === 'wettkampf' ? ['fett_prozent_hart'] : [])].map(feldInfo).join('')}</div>${ort.info ? `<div class="kasten info" id="info" role="status">${infoText(ort.info)}</div>` : ''}
       <h2>Beruf und Krafttraining</h2><label>Dein Beruf, ohne Sport<select data-feld="beruf" id="f-beruf"><option value="">Bitte wählen</option>${Z.BERUFE.map(([faktor, name]) => `<option value="${faktor}" ${String(faktor) === f.beruf ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
-      ${feld(ZIELFELDER.kraft_kcal)}
+      ${feld(ZIELFELDER.kraft_minuten)}<p class="s unter" id="kraft" role="status">${kraftText()}</p>
       <div class="kasten" id="vorschau" role="status">${zielVorschau()}</div>
       ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheZiel">Ziel löschen</button></div>'}`);
   },
@@ -230,39 +234,59 @@ Object.assign(ANSICHTEN, {
 const volltag = (tag) => alsDatum(tag).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 // Name, Einheit und größter Wert
 const ZIELFELDER = {
-  tempo_prozent: ['tempo_prozent', 'Abnahme je Woche', '% vom Gewicht', 3], kcal_plus: ['kcal_plus', 'Überschuss am Tag', 'kcal', 2000],
+  kg_je_woche: ['kg_je_woche', 'Tempo pro Woche', 'kg', 2],
   eiweiss_je_kg: ['eiweiss_je_kg', 'Eiweiß', 'g je kg', 5], fett_prozent: ['fett_prozent', 'Fett', '% der kcal', 100],
-  fett_prozent_hart: ['fett_prozent_hart', 'Fett bei hartem Lauf', '%', 100], kraft_kcal: ['kraft_kcal', 'Je Krafttraining', 'kcal', 2000],
+  fett_prozent_hart: ['fett_prozent_hart', 'Fett bei hartem Lauf', '%', 100], kraft_minuten: ['kraft_minuten', 'So lange dauert mein Krafttraining', 'Minuten', 300],
 };
-const zielFelder = (art) => [...Object.keys(Z.ARTEN[art].werte), 'kraft_kcal'];
+const zielFelder = (art) => [...(Z.mitTempo(art) ? ['kg_je_woche'] : []), ...Object.keys(Z.ARTEN[art].werte), 'kraft_minuten'];
 // Das Formular als Ziel. Ungültige Felder sind undefined.
-function alsZiel({ id, ab, art, beruf, zielgewicht_kg, bis, ...f }) {
-  const mitTermin = ['abnehmen', 'aufbau'].includes(art);
-  return { id, ab, art, beruf: beruf ? +beruf : null, tempo_prozent: null, kcal_plus: null, fett_prozent_hart: null,
-    ...Object.fromEntries(zielFelder(art).map((n) => [n, L.wert(f[n], ZIELFELDER[n][3]) ?? undefined])),
-    zielgewicht_kg: mitTermin ? L.wert(zielgewicht_kg, 300) : null, bis: (mitTermin && bis) || null };
+const alsZiel = ({ id, ab, art, beruf, ...f }) => ({ id, ab, art, beruf: beruf ? +beruf : null, kg_je_woche: null, fett_prozent_hart: null,
+  ...Object.fromEntries(zielFelder(art).map((n) => [n, L.wert(f[n], ZIELFELDER[n][3]) ?? undefined])) });
+const jetzigesGewicht = () => Z.gewicht(tagesdaten.messungen, plusTage(heute(), -6));
+// Ein Ziel mit den Startwerten seiner Art
+const startwerte = (art) => ({ ...Z.ARTEN[art].werte, kg_je_woche: Z.mitTempo(art) ? Z.startTempo(art, jetzigesGewicht()) : null });
+function tempoText() {
+  const z = alsZiel(ort.formular), kg = jetzigesGewicht(), ab = z.art === 'abnehmen';
+  if (!z.kg_je_woche) return '<p>Gib eine Zahl ein, zum Beispiel 0,3.</p>';
+  return `<p>${zahl(z.kg_je_woche, Number.isInteger(z.kg_je_woche * 10) ? 1 : 2)} kg pro Woche sind <b>${zahl(Z.amTag(z.kg_je_woche))} kcal ${ab ? 'weniger' : 'mehr'} am Tag</b>, als du verbrauchst.</p>
+    ${ab && kg && Z.zuSchnell(z.kg_je_woche, kg) ? `<p class="warnung"><b>Das ist zu schnell.</b> Du würdest auch Muskeln und Leistung verlieren. Bei deinem Gewicht sind höchstens ${zahl(Z.hoechstens(kg), 1)} kg pro Woche sinnvoll.</p>` : ''}`;
 }
-// Mit Zielgewicht und Termin: das Tempo ausrechnen und ins Feld schreiben. Liefert einen Text, wenn das nicht geht.
-function setzeTempo() {
-  const f = ort.formular, z = alsZiel(f), kg = Z.gewicht(tagesdaten.messungen, plusTage(heute(), -6));
-  if (!z.zielgewicht_kg || !z.bis || !z.ab || kg == null) return '';
-  const tage = Math.round((alsDatum(z.bis) - alsDatum(z.ab)) / 864e5), ab = z.art === 'abnehmen';
-  if (tage < 1) return 'Der Termin muss nach dem Beginn liegen.';
-  if (ab ? z.zielgewicht_kg >= kg : z.zielgewicht_kg <= kg) return `Das Zielgewicht muss ${ab ? 'unter' : 'über'} deinem Gewicht von ${zahl(kg, 1)} kg liegen.`;
-  const kcal = Z.noetig(kg, z.zielgewicht_kg, tage), n = ab ? 'tempo_prozent' : 'kcal_plus';
-  f[n] = alsText(ab ? Math.round(Z.alsTempo(kcal, kg) * 100) / 100 : Math.round(kcal));
-  $(`#f-${n}`).value = f[n];
-  return '';
+function kraftText() {
+  const { kraft_minuten: minuten } = alsZiel(ort.formular), kg = jetzigesGewicht();
+  return `${minuten && kg ? `Verbraucht bei dir etwa ${zahl(Z.kraftKcal(minuten, kg))} kcal. ` : ''}An Tagen mit Krafttraining darfst du so viel mehr essen.`;
+}
+// Erklärungen hinter den Info-Knöpfen. Quellen stehen in der README.
+const WARUM_EIWEISS = {
+  halten: 'Für Ausdauersportler werden etwa 1,8 g je kg empfohlen.', wettkampf: 'Für Ausdauersportler werden etwa 1,8 g je kg empfohlen.',
+  abnehmen: 'Beim Abnehmen brauchst du mehr davon, damit der Körper Fett abbaut und nicht Muskeln. Empfohlen werden 2,2 bis 3 g je kg.',
+  aufbau: 'Für den Muskelaufbau werden 1,6 bis 2,2 g je kg empfohlen. Mehr bringt nach heutigem Wissen nichts.',
+};
+const INFO = {
+  eiweiss_je_kg: (art) => `Aus Eiweiß baut und erhält dein Körper Muskeln. ${WARUM_EIWEISS[art]}`,
+  fett_prozent: () => 'So viel Prozent deiner Kalorien kommen aus Fett. Dein Körper braucht es für lebenswichtige Fettsäuren und um manche Vitamine aufzunehmen. 30 % ist der Richtwert der Deutschen Gesellschaft für Ernährung.',
+  fett_prozent_hart: () => 'Gilt an Tagen mit hartem oder langem Lauf. Weniger Fett macht Platz für Kohlenhydrate, und die brauchst du beim schnellen Laufen. Die 25 % sind eine Annahme dieser App, keine offizielle Empfehlung.',
+};
+function infoText(n) {
+  const { plan, z } = vorschau(), menge = { eiweiss_je_kg: 'eiweiss', fett_prozent: 'fett' }[n];
+  return `<p>${INFO[n](z.art)}</p>${plan && menge ? `<p>Bei dir sind das ${zahl(plan[menge])} g an einem Tag ohne Sport.</p>` : ''}`;
+}
+const feldInfo = (n) => {
+  const [, name, einheit] = ZIELFELDER[n];
+  return `<div class="mitinfo"><label for="f-${n}">${name} (${einheit})</label><button type="button" class="rund" data-tu="info" data-n="${n}" aria-expanded="${ort.info === n}" aria-label="${name}: Erklärung">${INFOZEICHEN}</button>
+    <input data-feld="${n}" id="f-${n}" inputmode="decimal" autocomplete="off" value="${h(ort.formular[n])}"></div>`;
+};
+// Das Ziel aus dem Formular und der Plan für einen Tag ohne Sport. plan ist null, solange etwas fehlt.
+function vorschau() {
+  const z = alsZiel(ort.formular), { fehlt, kg } = rechnung(null), { athlet } = einstellungen;
+  const plan = fehlt.length || !z.beruf || Object.values(z).includes(undefined) ? null
+    : Z.tagesziel({ ziel: z, kg, jahre: Z.alter(athlet.geburtsdatum, heute()), geschlecht: athlet.geschlecht, einheiten: [] });
+  return { z, fehlt, plan };
 }
 function zielVorschau() {
-  const z = alsZiel(ort.formular), { fehlt, kg } = rechnung(null);
+  const { fehlt, plan: p } = vorschau();
   if (fehlt.length) return `<b>Es fehlt noch etwas</b>${fehlt.map((t) => `<p>Es fehlt ${t}.</p>`).join('')}`;
-  if (!z.beruf || Object.values(z).includes(undefined)) return '<p>Wähl deinen Beruf und füll die Felder aus, dann steht hier dein Tagesziel.</p>';
-  const { athlet } = einstellungen, p = Z.tagesziel({ ziel: z, kg, jahre: Z.alter(athlet.geburtsdatum, heute()), geschlecht: athlet.geschlecht, einheiten: [] });
-  const jeWoche = Math.abs(p.plus) * 7 / Z.KCAL_JE_KG;
+  if (!p) return '<p>Wähl deinen Beruf und füll die Felder aus, dann steht hier dein Tagesziel.</p>';
   return `<b>Tag ohne Sport: ${zahl(p.kcal)} kcal</b><p>${zahl(p.eiweiss)} g Eiweiß, ${zahl(p.kohlenhydrate)} g Kohlenhydrate, ${zahl(p.fett)} g Fett. An Trainingstagen kommt der Sport dazu.</p>
-    ${p.plus && !p.angehoben ? `<p>Das sind ${zahl(Math.abs(p.plus))} kcal ${p.plus < 0 ? 'weniger' : 'mehr'}, als du verbrauchst, also etwa ${zahl(jeWoche, 1)} kg in der Woche.</p>` : ''}
-    ${z.art === 'abnehmen' && z.tempo_prozent > Z.TEMPO_WARNUNG ? '<p><b>Das ist zu schnell.</b> Über 1 % vom Gewicht in der Woche verlierst du auch Muskeln und Leistung. Wähl einen späteren Termin oder ein kleineres Tempo.</p>' : ''}
     ${p.angehoben ? '<p>Eigentlich wären es noch weniger, aber das Ziel liegt nie unter deinem Grundumsatz. Du nimmst also langsamer ab als eingestellt.</p>' : ''}`;
 }
 const namensfeld = () => `<label>Name<input data-feld="name" id="f-name" autocomplete="off" value="${h(ort.formular.name)}"></label>`;
@@ -301,7 +325,7 @@ function zeige(y = scrollY) {
   $('#app').innerHTML = ANSICHTEN[ort.ansicht]();
   scrollTo(0, y);
 }
-const LEER = { offen: null, menge: '', menue: false, hauptmenue: false, letzter: '' };
+const LEER = { info: null, offen: null, menge: '', menue: false, hauptmenue: false, letzter: '' };
 function gehe(ansicht, mehr) {
   stapel.push({ ...ort, y: scrollY });
   ort = { ...ort, ...LEER, ...mehr, ansicht };
@@ -416,14 +440,18 @@ const AKTIONEN = {
   zurueck: () => zurueck(),
   rechnung() { ort.rechnung = !ort.rechnung; zeige(); $('[data-tu=rechnung]').focus({ preventScroll: true }); },
   ziele() { ort.hauptmenue = false; gehe('ziele'); },
-  bearbeiteZiel({ id }) {
-    const z = einstellungen.ziele.find((x) => x.id === id), jetzt = Z.zielAm(einstellungen.ziele, heute()), art = z?.art ?? 'halten';
-    const werte = z ?? { ...Z.ARTEN.halten.werte, kraft_kcal: jetzt?.kraft_kcal ?? Z.KRAFT_KCAL, beruf: jetzt?.beruf };
-    gehe('ziel', { formular: { id: id ?? crypto.randomUUID(), neu: !id, art, ab: z?.ab ?? heute(), bis: z?.bis ?? '', beruf: String(werte.beruf ?? ''),
-      ...Object.fromEntries([...Object.keys(ZIELFELDER), 'zielgewicht_kg'].map((n) => [n, alsText(werte[n])])) } });
+  start() { ort.ansicht = 'start'; zeige(0); },
+  spaeter() { ort.ansicht = 'tag'; zeige(0); },
+  bearbeiteZiel({ id, art = 'halten' }) {
+    const z = einstellungen.ziele.find((x) => x.id === id), jetzt = Z.zielAm(einstellungen.ziele, heute());
+    const werte = z ?? { art, ab: heute(), ...startwerte(art), kraft_minuten: jetzt?.kraft_minuten ?? Z.KRAFT_MINUTEN, beruf: jetzt?.beruf };
+    gehe('ziel', { formular: { id: id ?? crypto.randomUUID(), neu: !id, art: werte.art, ab: werte.ab, beruf: String(werte.beruf ?? ''),
+      ...Object.fromEntries(Object.keys(ZIELFELDER).map((n) => [n, alsText(werte[n])])) } });
   },
+  info({ n }) { ort.info = ort.info === n ? null : n; zeige(); $(`[data-tu=info][data-n="${n}"]`).focus({ preventScroll: true }); },
   zielArt({ m }) {
-    Object.assign(ort.formular, { art: m, zielgewicht_kg: '', bis: '' }, Object.fromEntries(Object.entries(Z.ARTEN[m].werte).map(([n, w]) => [n, alsText(w)])));
+    ort.info = null;
+    Object.assign(ort.formular, { art: m }, Object.fromEntries(Object.entries(startwerte(m)).map(([n, w]) => [n, alsText(w)])));
     zeige();
     $(`[data-m="${m}"]`).focus({ preventScroll: true });
   },
@@ -521,8 +549,10 @@ document.addEventListener('input', (e) => {
   if (dataset.feld) ort.formular[dataset.feld] = value;
   if (dataset.zutat) ort.formular.zutaten[+dataset.zutat].menge = value;
   if (ort?.ansicht === 'ziel' && dataset.feld) {
-    if (['zielgewicht_kg', 'bis', 'ab'].includes(dataset.feld)) { const text = setzeTempo(); if (text) meldung.textContent = text; }
     $('#vorschau').innerHTML = zielVorschau();
+    $('#kraft').textContent = kraftText();
+    if ($('#tempo')) $('#tempo').innerHTML = tempoText();
+    if ($('#info')) $('#info').innerHTML = infoText(ort.info);
   }
   if (ort?.ansicht === 'lebensmittel' && dataset.feld) $('#zweifel').innerHTML = zweifel();
   if (dataset.zutat) { $('#ganz').innerHTML = ganzes(); $('#gewichtText').textContent = gewichtText(); }
@@ -578,13 +608,14 @@ const FORMULARE = {
   async ziel(knopf) {
     const f = ort.formular, z = alsZiel(f), falschesFeld = zielFelder(f.art).find((n) => z[n] === undefined);
     if (!z.ab) return falsch('Wähl, ab wann das Ziel gilt.', '#f-ab');
-    if (z.zielgewicht_kg === undefined) return falsch('Zielgewicht: Gib eine Zahl in kg ein oder lass das Feld leer.', '#f-zielgewicht_kg');
-    const tempo = setzeTempo();
-    if (tempo) return falsch(tempo, '#f-zielgewicht_kg');
+    if (z.kg_je_woche === 0) return falsch('Tempo pro Woche: Gib mehr als 0 kg ein oder wähl „Gewicht halten“.', '#f-kg_je_woche');
     if (falschesFeld) { const [n, name, , max] = ZIELFELDER[falschesFeld]; return falsch(`${name}: Gib eine Zahl zwischen 0 und ${max} ein.`, `#f-${n}`); }
     if (!z.beruf) return falsch('Wähl deinen Beruf aus.', '#f-beruf');
     if (einstellungen.ziele.some((x) => x.ab === z.ab && x.id !== z.id)) return falsch(`Ab ${volltag(z.ab)} gibt es schon ein Ziel. Ändere das vorhandene oder wähl ein anderes Datum.`, '#f-ab');
-    if (await speichere(knopf, () => S.speichereZiel(db, z))) zurueck(() => { einstellungen.ziele = [...einstellungen.ziele.filter((x) => x.id !== z.id), z].sort((a, b) => b.ab.localeCompare(a.ab)); });
+    if (await speichere(knopf, () => S.speichereZiel(db, z))) zurueck(() => {
+      einstellungen.ziele = [...einstellungen.ziele.filter((x) => x.id !== z.id), z].sort((a, b) => b.ab.localeCompare(a.ab));
+      if (ort.ansicht === 'start') ort.ansicht = 'tag';
+    });
   },
   async vorlieben(knopf) {
     const f = ort.formular, minuten = L.wert(f.kochzeit_min, 600);
@@ -676,7 +707,7 @@ async function starte() {
     einstellungen = eingestellt;
     stapel = [];
     if (history.state?.tiefe) history.go(-history.state.tiefe); // Reste von vor dem Neuladen
-    ort = { ansicht: 'tag', tag: heute(), ...LEER };
+    ort = { ansicht: einstellungen.ziele.length ? 'tag' : 'start', tag: heute(), ...LEER };
     ort.gestartet = ort.tag;
     await ladeTag();
   } catch (fehler) {
@@ -695,7 +726,7 @@ document.addEventListener('visibilitychange', () => (document.hidden ? schalteKa
 $('#feedback-fenster').addEventListener('close', schalteKameraWiederEin);
 // Bleibt die App über Nacht offen, zeigt sie am nächsten Morgen den neuen Tag.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || ort?.ansicht !== 'tag' || laeuft || ort.gestartet === heute()) return;
+  if (document.hidden || !['tag', 'start'].includes(ort?.ansicht) || laeuft || ort.gestartet === heute()) return;
   ort.gestartet = heute();
   waehleTag(heute());
 });
