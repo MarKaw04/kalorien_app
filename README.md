@@ -22,6 +22,7 @@ Laufen beide Apps unter derselben Adresse (`….github.io`), teilen sie sich die
 | `barcode.js` | liest Barcodes mit der Kamera und schlägt sie bei Open Food Facts nach |
 | `speicher.js` | liest und schreibt in Supabase |
 | `ziel.js` | rechnet das Tagesziel aus |
+| `verlauf.js` | rechnet und zeichnet den Gewichtsverlauf |
 | `datenbank/tabellen.sql` | Tabellen für Einträge, Lebensmittel und Gerichte, mit Zugriffsregeln |
 | `datenbank/ziele.sql` | Tabellen für Ziele, Sport und Vorlieben, dazu Lesezugriff auf Läufe, Laufplan und Athletenprofil |
 | `datenbank/zieltempo.sql` | ergänzt die Ziele um kg pro Woche und die Dauer des Krafttrainings |
@@ -43,6 +44,7 @@ Grundumsatz × Berufsfaktor + Sport des Tages + Überschuss oder − Defizit
 - **Grundumsatz:** Formel der [DGE](https://www.dge.de/fileadmin/dok/gesunde-ernaehrung/faq/DGE-FAQ-Energie-2015.pdf) aus Gewicht (Schnitt der letzten sieben Tage), Alter und Geschlecht. Die letzten beiden kommen aus der Tabelle `athleten`.
 - **Sport:** Läufe mit 1 kcal je kg und km. Für heute und kommende Tage zählt der Laufplan, bis der Lauf eingetragen ist. Krafttraining zählt mit 2,5 kcal je kg und Stunde, die Dauer steht beim Ziel. Dazu Aktivitäten von Hand.
 - **Ziele:** Halten, Abnehmen (Startwert 0,5 % Körpergewicht je Woche), Muskelaufbau (0,3 kg je Woche) und Wettkampfvorbereitung (an harten und langen Lauftagen mehr Kohlenhydrate). 1 kg entspricht 7.700 kcal. Alle Startwerte lassen sich ändern.
+- **Gewichtsverlauf:** Die erwartete Linie beginnt beim Schnitt der sieben Tage vor dem Ziel und folgt dem eingestellten Tempo. Verglichen wird sie mit dem Schnitt der gemessenen Werte über sieben Tage. Das Tagesziel ändert sich dadurch nicht.
 - **Grenzen:** nie unter dem Grundumsatz, Warnung ab 1 % Körpergewicht je Woche.
 - **Alte Tage:** Ziel und Beruf gelten ab einem Datum. Frühere Tage behalten ihr altes Ziel.
 

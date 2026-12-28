@@ -71,6 +71,8 @@ export async function ladeSport(db, tag, { morgen, bisHeute }) {
   ]);
   return { laeufe, einheiten, kraft, aktivitaeten, messungen };
 }
+// Alle Messungen ab einem Tag, für den Gewichtsverlauf
+export const ladeGewicht = (db, ab, bis) => hole(db.from('gewicht').select('datum,gewicht_kg').gte('datum', ab).lte('datum', bis).order('datum', { ascending: false }));
 export const speichereZiel = (db, ziel) => hole(db.from('essen_ziele').upsert(ziel));
 export const loescheZiel = (db, id) => hole(db.from('essen_ziele').delete().eq('id', id));
 export const speichereVorlieben = (db, vorlieben) => hole(db.from('essen_vorlieben').upsert(vorlieben));

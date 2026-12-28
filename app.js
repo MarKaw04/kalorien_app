@@ -4,6 +4,7 @@ import * as R from './rechnen.js';
 import * as S from './speicher.js';
 import * as B from './barcode.js';
 import * as Z from './ziel.js';
+import * as V from './verlauf.js';
 import { ADRESSE, SCHLUESSEL } from './einstellungen.js';
 
 const TREFFER = 40; // so viele Treffer stehen höchstens da
@@ -19,6 +20,7 @@ let eigenes = null; // { lebensmittel, gerichte, zuletzt } aus der Datenbank
 let einstellungen = null; // { athlet, ziele, vorlieben }
 let tagesdaten = null; // Sport und Gewicht des gezeigten Tages, null beim Laden
 let eintraege = null; // Einträge des gezeigten Tages, null beim Laden
+let messungen = null; // für den Gewichtsverlauf, ein Fehler, wenn das Laden scheitert, null beim Laden
 let tagFehler = null; // warum der Tag nicht geladen wurde
 let ort = null; // was gerade zu sehen und eingetippt ist
 let kameraAus = null; // schaltet die Kamera aus, null solange sie aus ist
@@ -168,7 +170,7 @@ const ANSICHTEN = {
       <button class="rund" data-tu="tag" data-n="1" aria-label="Nächster Tag">${VOR}</button>
       ${FEEDBACK}
       <div class="menue"><button class="rund" data-tu="hauptmenue" aria-label="Weitere Möglichkeiten" aria-expanded="${ort.hauptmenue}">${PUNKTE}</button>
-      ${ort.hauptmenue ? '<div><button data-tu="ziele">Ziel und Beruf</button><button data-tu="vorlieben">Vorlieben</button><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
+      ${ort.hauptmenue ? '<div><button data-tu="ziele">Ziel und Beruf</button><button data-tu="gewichtsverlauf">Gewichtsverlauf</button><button data-tu="vorlieben">Vorlieben</button><button data-tu="eigenes">Eigene Lebensmittel und Gerichte</button><button data-tu="abmelden">Abmelden</button></div>' : ''}</div></div>`,
   `${tagInhalt()}<footer>Nährwerte: Max Rubner-Institut (2025), <a href="https://doi.org/10.25826/Data20251217-134202-0">Bundeslebensmittelschlüssel, Version 4.0</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Auswahl der Werte und Suche stammen von dieser App. Gescannte Produkte: <a href="https://world.openfoodfacts.org">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</footer>`,
   `<button class="haupt breit" data-tu="eintragen" ${eintraege ? '' : 'disabled'}>Essen eintragen</button>`),
 
@@ -219,6 +221,8 @@ Object.assign(ANSICHTEN, {
     `${tagFehler ? nichtGeladen() : Object.entries(Z.ARTEN).map(([art, { name, text }]) => `<section><button class="zeile" data-tu="bearbeiteZiel" data-art="${art}" ${tagesdaten ? '' : 'disabled'}><span><b>${name}</b><small>${text}</small></span>${PFEIL}</button></section>`).join('')}
     <button class="breit" data-tu="spaeter">Später einstellen</button>`),
 
+  verlauf: () => seite(kopfZurueck('Gewichts\u00ADverlauf', 'Was dein Ziel erwarten lässt und was du wiegst'), verlaufInhalt()),
+
   ziele: () => seite(kopfZurueck('Ziel und Beruf', 'Jedes Ziel gilt ab seinem Datum'),
     `${einstellungen.ziele.map((z) => `<section><button class="zeile" data-tu="bearbeiteZiel" data-id="${z.id}"><span>${Z.ARTEN[z.art].name}<small>ab ${volltag(z.ab)}${z === Z.zielAm(einstellungen.ziele, heute()) ? ', gilt gerade' : ''}</small></span>${PFEIL}</button></section>`).join('') || nichts('Noch kein Ziel. Stell eins ein, dann rechnet die App dein Tagesziel aus.')}
     <button class="haupt breit" data-tu="bearbeiteZiel">Neues Ziel einstellen</button>`),
@@ -261,6 +265,41 @@ const zielFelder = (art) => [...(Z.mitTempo(art) ? ['kg_je_woche'] : []), ...Obj
 // Das Formular als Ziel. Ungültige Felder sind undefined.
 const alsZiel = ({ id, ab, art, beruf, ...f }) => ({ id, ab, art, beruf: beruf ? +beruf : null, kg_je_woche: null, fett_prozent_hart: null,
   ...Object.fromEntries(zielFelder(art).map((n) => [n, L.wert(f[n], ZIELFELDER[n][3]) ?? undefined])) });
+// --- Gewichtsverlauf
+const derVerlauf = () => V.verlauf({ ziele: einstellungen.ziele, messungen, heute: heute() });
+const kilo = (kg) => (kg == null ? '–' : `${zahl(kg, 1)} kg`);
+function vergleichText({ vergleich: v, ziel, letzte }) {
+  if (!ziel) return 'Für heute gilt noch kein Ziel. Stell eins ein, dann siehst du hier auch, was zu erwarten ist.';
+  if (!v) return `Dein letztes Gewicht ist vom ${volltag(V.tagVon(letzte.n))}. Trag ein neues in der Kraft-App ein, dann siehst du hier den Vergleich.`;
+  const lage = v.abstand === 0 ? 'Das passt genau.' : `Du liegst ${kilo(Math.abs(v.abstand))} ${v.abstand > 0 ? 'darüber' : 'darunter'}.`;
+  return `Erwartet ${kilo(v.erwartet)}, gemessen ${kilo(v.gemessen)}. ${lage}`;
+}
+const LIES_AB = 'Tipp auf die Grafik, um einen Tag abzulesen.';
+function verlaufInhalt() {
+  if (messungen instanceof Error) return `<div class="leer"><h2>Das Gewicht lässt sich nicht laden</h2><p>${h(klartext(messungen))}</p></div><button class="breit" data-tu="ladeVerlauf">Noch einmal versuchen</button>`;
+  if (!messungen) return GRAU.repeat(5);
+  if (!messungen.length) return '<div class="leer"><h2>Noch kein Gewicht</h2><p>Trag es in der Kraft-App ein, dann siehst du hier deinen Verlauf.</p></div>';
+  const v = derVerlauf(), text = vergleichText(v), { ziel } = v, wochen = [];
+  for (let n = v.jetzt - Math.floor((v.jetzt - v.von) / 7) * 7; n <= v.bis; n += 7) wochen.push(n);
+  const richtung = !ziel ? '' : Z.mitTempo(ziel.art) ? `geht es pro Woche ${kgText(ziel.kg_je_woche)} kg ${ziel.art === 'abnehmen' ? 'nach unten' : 'nach oben'}` : 'bleibt es gleich';
+  return `<p class="lage">${text}</p>${ziel ? '' : '<button class="breit" data-tu="ziele">Ziel einstellen</button>'}
+    <ul class="legende"><li><i class="punkt"></i>Messung</li><li><i class="strich"></i>Schnitt über 7 Tage</li>${v.linien.length ? '<li><i class="strich gestrichelt"></i>Erwartet</li>' : ''}</ul>
+    ${V.zeichne(v, Math.min(innerWidth, 600) - 32, `Gewichtsverlauf. ${text}`)}
+    <p class="s" id="ablesen" role="status">${LIES_AB}</p>
+    <p class="s">Verglichen wird der Schnitt über sieben Tage, denn einzelne Tage schwanken durch Wasser und Essen oft um ein Kilogramm.${ziel ? ` Die erwartete Linie beginnt beim Schnitt der Woche vor deinem Ziel, danach ${richtung}.` : ''}</p>
+    <details><summary>Werte als Tabelle</summary><table><thead><tr><th>Woche bis</th>${v.linien.length ? '<th>Erwartet</th>' : ''}<th>Schnitt</th></tr></thead>
+      <tbody>${wochen.map((n) => `<tr${n === v.jetzt ? ' class="heute"' : ''}><td>${n === v.jetzt ? 'Heute' : volltag(V.tagVon(n))}</td>${v.linien.length ? `<td>${kilo(v.erwartet(n))}</td>` : ''}<td>${kilo(n > v.jetzt ? null : v.schnitt(n))}</td></tr>`).join('')}</tbody></table></details>`;
+}
+// Zeigt den Tag unter dem Finger, ohne die Ansicht neu zu bauen
+function liesAb(e) {
+  const svg = e.target.closest?.('#grafik');
+  if (!svg) return;
+  const v = derVerlauf(), rahmen = svg.getBoundingClientRect(), breite = svg.viewBox.baseVal.width;
+  const { n, x } = V.tagBei(v, ((e.clientX - rahmen.left) / rahmen.width) * breite, breite), { oben, unten } = $('#strich').dataset;
+  const teile = [['erwartet', v.erwartet(n)], ['Schnitt', n > v.jetzt ? null : v.schnitt(n)], ['gemessen', v.werte.find((w) => w.n === n)?.kg]].filter(([, kg]) => kg != null);
+  $('#strich').setAttribute('d', `M${x} ${oben}V${unten}`);
+  $('#ablesen').textContent = `${tagText(V.tagVon(n))}: ${teile.map(([name, kg]) => `${name} ${kilo(kg)}`).join(', ') || 'keine Messung'}`;
+}
 const jetzigesGewicht = () => Z.gewicht(tagesdaten.messungen, plusTage(heute(), -6));
 // Ein Ziel mit den Startwerten seiner Art
 const startwerte = (art) => ({ ...Z.ARTEN[art].werte, kg_je_woche: Z.mitTempo(art) ? Z.startTempo(art, jetzigesGewicht()) : null });
@@ -442,6 +481,15 @@ async function ladeTag() {
   tagFehler = fehler;
   zeige();
 }
+async function ladeVerlauf() {
+  messungen = null;
+  zeige(0);
+  let geladen;
+  try { geladen = await S.ladeGewicht(db, V.messungenAb(einstellungen.ziele, heute()), heute()); } catch (f) { geladen = f instanceof Error ? f : new Error(f.message); }
+  if (ort?.ansicht !== 'verlauf') return; // inzwischen zurückgegangen
+  messungen = geladen;
+  zeige();
+}
 function waehleTag(tag) {
   Object.assign(ort, LEER, { tag });
   return ladeTag();
@@ -459,6 +507,8 @@ const AKTIONEN = {
   zurueck: () => zurueck(),
   rechnung() { Object.assign(ort, { rechnung: !ort.rechnung, info: null }); zeige(); $('[data-tu=rechnung]').focus({ preventScroll: true }); },
   ziele() { ort.hauptmenue = false; gehe('ziele'); },
+  gewichtsverlauf() { ort.hauptmenue = false; gehe('verlauf'); ladeVerlauf(); },
+  ladeVerlauf,
   start() { ort.ansicht = 'start'; zeige(0); },
   spaeter() { ort.ansicht = 'tag'; zeige(0); },
   bearbeiteZiel({ id, art = 'halten' }) {
@@ -559,6 +609,7 @@ document.addEventListener('click', (e) => {
   if (knopf && !knopf.disabled) AKTIONEN[knopf.dataset.tu](knopf.dataset, knopf);
   else if (ort?.hauptmenue && !e.target.closest('.menue')) AKTIONEN.hauptmenue();
 });
+for (const art of ['pointerdown', 'pointermove']) document.addEventListener(art, liesAb);
 document.addEventListener('input', (e) => {
   const { id, value, dataset } = e.target;
   const meldung = e.target.closest('form')?.querySelector('.rot');
