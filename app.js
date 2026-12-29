@@ -119,10 +119,9 @@ function tagesstand() {
   return `<div class="summe"><p class="kcal"><strong>${zahl(werte.kcal)}</strong> von ${zahl(plan.kcal)} kcal<span>${uebrig(plan.kcal - werte.kcal, '')}</span></p>
     <div class="balken" aria-hidden="true">${MAKROS.map(([n]) => `<i class="${n}" style="flex-grow:${(werte[n] * faktor[n] / energie) * werte.kcal}"></i>`).join('')}<i class="rest" style="flex-grow:${gesamt - werte.kcal}"></i></div>
     <dl>${MAKROS.map(([n, name]) => `<div><dt><i class="${n}"></i>${name}</dt><dd>${inGramm(werte[n])}</dd><dd class="s">von ${zahl(plan[n])} g</dd><dd class="s">${luecken[n].length ? 'unvollständig' : uebrig(plan[n] - werte[n], ' g')}</dd></div>`).join('')}</dl>${lueckenText(luecken)}</div>
-    <section class="weg-zum-ziel"><button class="zeile" data-tu="rechnung" aria-expanded="${!!ort.rechnung}"><span>So entsteht das Ziel</span>${PFEIL}</button>
+    <section class="weg-zum-ziel"><button class="zeile" data-tu="rechnung" aria-expanded="${!!ort.rechnung}"><span><b>Tagesziel</b><small>So setzt es sich zusammen</small></span><span class="je"><b>${zahl(plan.kcal)}</b> kcal</span>${PFEIL}</button>
     ${ort.rechnung ? `<div class="einzeln">${zeilen.map(({ name, kcal, text, id }, i) => `<div class="posten"><span>${h(name)}</span><b>${kcal < 0 ? '−' : ''}${zahl(Math.abs(kcal))}</b>${infoKnopf(`posten-${i}`, h(name))}${id ? `<button class="rund" data-tu="loescheAktivitaet" data-id="${id}" aria-label="${h(name)} entfernen">${KREUZ}</button>` : ''}</div>${ort.info === `posten-${i}` ? `<p class="kasten info" role="status">${text}</p>` : ''}`).join('')}
       ${ruhe ? `<p class="s">Kein Lauf und kein Krafttraining ${ort.tag < heute() ? 'eingetragen' : 'geplant'}.</p>` : ''}
-      <div class="posten ganz"><span>Tagesziel in kcal</span><b>${zahl(plan.kcal)}</b></div>
       <p class="s">Gerechnet mit ${zahl(kg, 1)} kg.${plan.hart ? ' An diesem Tag zählt ein harter Lauf, deshalb mehr Kohlenhydrate und weniger Fett.' : ''}</p>
       <button class="breit" data-tu="aktivitaet">Anderen Sport hinzufügen</button></div>` : ''}</section>`;
 }
@@ -237,7 +236,7 @@ Object.assign(ANSICHTEN, {
       <h2>Beruf und Krafttraining</h2><label>Dein Beruf, ohne Sport<select data-feld="beruf" id="f-beruf"><option value="">Bitte wählen</option>${Z.BERUFE.map(([faktor, name]) => `<option value="${faktor}" ${String(faktor) === f.beruf ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
       ${feld(ZIELFELDER.kraft_minuten)}<p class="s unter" id="kraft" role="status">${kraftText()}</p>
       <div class="kasten info"><b>So zählt dein Sport</b><p>Läufe kommen von selbst aus deinem Laufplan und deinen eingetragenen Läufen, mit 1 kcal je kg und Kilometer.</p>
-        <p>Krafttrainings kommen aus der Kraft-App. Wie oft du trainierst, musst du hier nicht angeben.</p><p>Anderen Sport trägst du am jeweiligen Tag ein, unter „So entsteht das Ziel“.</p></div>
+        <p>Krafttrainings kommen aus der Kraft-App. Wie oft du trainierst, musst du hier nicht angeben.</p><p>Anderen Sport trägst du am jeweiligen Tag ein, unter „Tagesziel“.</p></div>
       <div class="kasten" id="vorschau" role="status">${zielVorschau()}</div>
       ${rot()}<button class="haupt breit">Speichern</button></form>${f.neu ? '' : '<div class="fern"><button class="weg" data-tu="loescheZiel">Ziel löschen</button></div>'}`);
   },
