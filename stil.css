@@ -75,7 +75,7 @@ fieldset{border:0;padding:0;margin:0}main>fieldset{margin-bottom:16px}legend{fon
 .summe .kcal{display:flex;align-items:baseline;gap:4px}.summe .kcal span{margin-left:auto;color:var(--ink);font-weight:600}
 i.rest{background:var(--line)}
 .weg-zum-ziel{margin-top:16px}.posten{display:flex;align-items:center;gap:8px;min-height:32px}.posten span{flex:1}.posten b{font:700 20px/24px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
-.posten.ganz{border-top:1px solid var(--line);margin:4px 0 8px;padding-top:8px;min-height:44px;font-weight:600}
+.weg-zum-ziel{border-color:var(--rand);background:var(--field)}.weg-zum-ziel>.zeile{min-height:64px}.weg-zum-ziel>.zeile>span:first-child b{font-size:20px;line-height:28px}
 #ziel .wahl button,.zweier button{font-size:16px}.einstellungen .wahl,.zweier{grid-template-columns:repeat(2,1fr)}
 #vorschau{margin:24px 0 0}.kasten b{font-weight:600}.kasten p{margin-top:4px}
 .unter{margin-top:8px}.unter b{color:var(--ink);font-weight:600}.unter .warnung{margin-top:8px;color:var(--ink)}
