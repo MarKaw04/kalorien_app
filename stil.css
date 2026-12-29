@@ -23,7 +23,7 @@ h1{font:600 28px/32px Barlow,sans-serif;margin:0}
 h2{font:600 20px/28px Barlow,sans-serif;margin:0}
 p{margin:0}header p,.leer p{color:var(--soft)}.s,footer{color:var(--soft);font-size:14px;line-height:20px}
 main{padding-block:16px 48px}
-.je100{display:flex;justify-content:space-between;margin:16px 28px 4px 0}.je100 b{font-weight:600;color:var(--ink)}
+.je100{display:flex;justify-content:space-between;margin:16px 28px 4px 0}#treffer>.mahl{margin-top:16px}.darin .je100{margin-top:0}
 section{border:1.5px solid var(--edge);border-radius:12px;margin-bottom:8px}section.offen{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
 .zeile{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:start;background:none;border:0;padding:8px 16px;font-weight:400}
 .zeile>span:first-child{flex:1;overflow-wrap:anywhere}.offen .zeile>span:first-child{font-weight:600}
