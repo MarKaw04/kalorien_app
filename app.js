@@ -161,8 +161,10 @@ const nichtGeladen = () => `<div class="leer"><h2>Der Tag lässt sich nicht lade
 function mahlzeitInhalt([m, name]) {
   const liste = eintraege.filter((e) => e.mahlzeit === m), offen = offeneMahlzeiten.has(m);
   if (!liste.length) return `<div class="nichts mahl"><h2>${name}</h2>Noch nichts eingetragen</div>`;
-  return `<section class="mahl" id="mahl-${m}"><h2><button class="zeile" data-tu="klappeMahlzeit" data-m="${m}" aria-expanded="${offen}"><span><b>${name}</b><small>${liste.length} ${liste.length === 1 ? 'Eintrag' : 'Einträge'}</small></span>
-    <span class="je"><b>${zahl(R.summe(liste).werte.kcal)}</b> kcal</span>${PFEIL}</button></h2></section>${offen ? `<div class="darin">${liste.map(zeileEintrag).join('')}</div>` : ''}`;
+  return `<section class="mahl" id="mahl-${m}"><div class="kopf"><h2><button class="zeile" data-tu="klappeMahlzeit" data-m="${m}" aria-expanded="${offen}"><span><b>${name}</b><small>${liste.length} ${liste.length === 1 ? 'Eintrag' : 'Einträge'}</small></span>
+    <span class="je"><b>${zahl(R.summe(liste).werte.kcal)}</b> kcal</span>${PFEIL}</button></h2><button class="rund" data-tu="mahlzeitMenue" data-m="${m}" aria-expanded="${ort.mahlzeitMenue === m}" aria-label="Weitere Möglichkeiten zu ${name}">${PUNKTE}</button></div>
+    ${ort.mahlzeitMenue === m ? `<div class="einstellungen"><button class="breit" data-tu="alsGericht" data-m="${m}">Als Gericht speichern</button></div>` : ''}
+    ${ort.gemerkt?.aus === m ? `<p class="s gemerkt" role="status">${HAKEN}„${h(ort.gemerkt.name)}“ steht jetzt unter deinen Gerichten.</p>` : ''}</section>${offen ? `<div class="darin">${liste.map(zeileEintrag).join('')}</div>` : ''}`;
 }
 const tagInhalt = () => (tagFehler ? nichtGeladen()
   : !eintraege ? GRAU.repeat(5)
@@ -211,7 +213,7 @@ const ANSICHTEN = {
 
   gericht() {
     const f = ort.formular;
-    return seite(kopfZurueck(f.neu ? 'Neues Gericht' : 'Gericht ändern'), `<form id="gericht" novalidate>${namensfeld()}
+    return seite(kopfZurueck(f.neu ? 'Neues Gericht' : 'Gericht ändern'), `${f.verloren?.length ? `<p class="kasten">${h(f.verloren.join(', '))}: Das gibt es in deinen Lebensmitteln nicht mehr und fehlt deshalb hier.</p>` : ''}<form id="gericht" novalidate>${namensfeld()}
       <h2>Zutaten in Gramm</h2>${f.zutaten.map((z, i) => { const name = h(finde(z.code).name); return `<div class="zutat"><span>${name}</span><input id="z-${i}" data-zutat="${i}" inputmode="decimal" autocomplete="off" aria-label="Gramm ${name}" value="${h(z.menge)}"><button type="button" class="rund" data-tu="zutatWeg" data-i="${i}" aria-label="${name} entfernen">${KREUZ}</button></div>`; }).join('') || nichts('Noch keine Zutat')}
       <button type="button" class="breit" data-tu="zutat">Zutat hinzufügen</button>
       <label class="abstand">Gewicht des fertigen Gerichts (g)<input data-feld="gewicht_g" id="f-gewicht_g" inputmode="decimal" autocomplete="off" value="${h(f.gewicht_g)}"></label><p class="s" id="gewichtText">${gewichtText()}</p>
@@ -386,7 +388,7 @@ function zeige(y = scrollY) {
   $('#app').innerHTML = ANSICHTEN[ort.ansicht]();
   scrollTo(0, y);
 }
-const LEER = { info: null, offen: null, menge: '', menue: false, hauptmenue: false, letzter: '' };
+const LEER = { info: null, offen: null, menge: '', menue: false, mahlzeitMenue: null, gemerkt: null, hauptmenue: false, letzter: '' };
 function gehe(ansicht, mehr) {
   stapel.push({ ...ort, y: scrollY });
   ort = { ...ort, ...LEER, ...mehr, ansicht };
@@ -562,6 +564,17 @@ const AKTIONEN = {
     if (offener()?.mahlzeit === m) Object.assign(ort, LEER);
     zeige();
     $(`[data-tu=klappeMahlzeit][data-m=${m}]`).focus({ preventScroll: true });
+  },
+  mahlzeitMenue({ m }) {
+    ort.mahlzeitMenue = ort.mahlzeitMenue === m ? null : m;
+    zeige();
+    $(`[data-tu=mahlzeitMenue][data-m=${m}]`).focus({ preventScroll: true });
+    $(`#mahl-${m}`).scrollIntoView({ block: 'nearest' });
+  },
+  alsGericht({ m }) {
+    const { zutaten, gewicht_g, verloren } = R.zutatenAus(eintraege.filter((e) => e.mahlzeit === m), eigenes.gerichte, finde);
+    ort.mahlzeitMenue = null;
+    gehe('gericht', { formular: { id: crypto.randomUUID(), neu: true, aus: m, verloren, name: '', gewicht_g: alsText(gewicht_g), zutaten: zutaten.map((z) => ({ code: z.code, menge: alsText(z.gramm) })) } });
   },
   portion({ g: menge }) { $('#menge').value = menge; $('#menge').dispatchEvent(new Event('input', { bubbles: true })); },
   menue() { ort.menue = !ort.menue; zeige(); $('[data-tu=menue]').focus({ preventScroll: true }); $('.offen').scrollIntoView({ block: 'nearest' }); },
@@ -741,7 +754,7 @@ const FORMULARE = {
     if (gewicht_g === undefined || gewicht_g === 0) return falsch('Gewicht des fertigen Gerichts: Gib eine Zahl zwischen 1 und 5000 ein oder lass das Feld leer.', '#f-gewicht_g');
     const x = { id: f.id, name, gewicht_g, zutaten: f.zutaten.map((z) => ({ code: z.code, gramm: L.gramm(z.menge) })) };
     const mitArt = { ...x, zutaten: x.zutaten.map((z) => ({ ...z, art: finde(z.code).art ?? 'bls' })) };
-    if (await speichere(knopf, () => S.speichereGericht(db, mitArt))) gespeichert('gerichte', x);
+    if (await speichere(knopf, () => S.speichereGericht(db, mitArt))) gespeichert('gerichte', x, f.aus);
   },
 };
 function falsch(text, auswahl) {
@@ -749,10 +762,11 @@ function falsch(text, auswahl) {
   $(auswahl).focus();
 }
 // Wer beim Eintragen etwas anlegt, findet es danach gleich aufgeklappt.
-function gespeichert(liste, neu) {
+function gespeichert(liste, neu, aus) {
   zurueck(() => {
     eigenes[liste] = [...eigenes[liste].filter((x) => x.id !== neu.id), neu].sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (ort.ansicht === 'suche') oeffneInSuche(neu);
+    if (aus) ort.gemerkt = { aus, name: neu.name };
   });
 }
 function oeffneInSuche({ id, name, portion_g }) {

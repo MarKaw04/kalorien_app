@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fuerGramm, wert } from '../lebensmittel.js';
-import { je100, jeHundert, summe } from '../rechnen.js';
+import { je100, jeHundert, summe, zutatenAus } from '../rechnen.js';
 
 const reis = { name: 'Reis', kcal: 350, eiweiss: 8, kohlenhydrate: 77, fett: 0.6, ballaststoffe: 2.5 };
 const huhn = { name: 'Huhn', kcal: 110, eiweiss: 22, kohlenhydrate: 0, fett: 2.4, ballaststoffe: 0 };
@@ -47,4 +47,27 @@ test('Feld auf der Packung: leer heißt fehlend, 0 bleibt 0, Unsinn ist ungülti
   assert.equal(wert('10,5', 100), 10.5);
   assert.equal(wert('101', 100), undefined);
   assert.equal(wert('-3', 100), undefined);
+});
+
+const GERICHTE = [{ id: 'chili', gewicht_g: 1200, zutaten: [{ code: 'reis', gramm: 250 }, { code: 'huhn', gramm: 500 }] }];
+const DA = { reis, huhn };
+const mahlzeit = (...eintraege) => zutatenAus(eintraege, GERICHTE, (code) => DA[code]);
+
+test('Mahlzeit als Gericht: gleiche Zutaten zählen zusammen', () => {
+  assert.deepEqual(mahlzeit({ code: 'reis', gramm: 80 }, { code: 'huhn', gramm: 150 }, { code: 'reis', gramm: 20.5 }),
+    { zutaten: [{ code: 'reis', gramm: 100.5 }, { code: 'huhn', gramm: 150 }], gewicht_g: null, verloren: [] });
+});
+
+test('Mahlzeit als Gericht: Ein Gericht darin zerfällt anteilig, die Kalorien bleiben gleich', () => {
+  const chili = fuerGramm(je100([{ ...reis, gramm: 250 }, { ...huhn, gramm: 500 }], 1200), 400);
+  const { zutaten, gewicht_g } = mahlzeit({ code: 'chili', gramm: 400 }, { code: 'reis', gramm: 50 });
+  assert.equal(gewicht_g, 450); // gegessen wurden 450 g, die rohen Zutaten wiegen weniger
+  const neu = fuerGramm(je100(zutaten.map((z) => ({ ...DA[z.code], gramm: z.gramm })), gewicht_g), 450);
+  assert.ok(Math.abs(neu.kcal - (chili.kcal + 175)) < 0.5, `${neu.kcal}`);
+});
+
+test('Mahlzeit als Gericht: Was es nicht mehr gibt, wird genannt', () => {
+  const { zutaten, verloren } = mahlzeit({ code: null, name: 'Altes Brot', gramm: 50 }, { code: 'weg', name: 'Riegel', gramm: 40 }, { code: 'huhn', gramm: 100 });
+  assert.deepEqual(verloren, ['Altes Brot', 'Riegel']);
+  assert.deepEqual(zutaten, [{ code: 'huhn', gramm: 100 }]);
 });
