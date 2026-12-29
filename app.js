@@ -9,6 +9,7 @@ import { ADRESSE, SCHLUESSEL } from './einstellungen.js';
 
 const TREFFER = 40; // so viele Treffer stehen höchstens da
 const ZULETZT = 10; // so viele Lebensmittel stehen unter „Zuletzt gegessen“
+const ZULETZT_ZU = 'kalorien-zuletzt-zu'; // merkt sich auf diesem Gerät, ob die Liste zugeklappt ist
 const WARTEZEIT = 15000; // Millisekunden, danach gilt eine Anfrage als gescheitert
 const MAHLZEITEN = [['fruehstueck', 'Frühstück'], ['mittag', 'Mittag'], ['abend', 'Abend'], ['snack', 'Snacks']];
 const MAKROS = [['eiweiss', 'Eiweiß'], ['kohlenhydrate', 'Kohlenhydrate'], ['fett', 'Fett']];
@@ -369,7 +370,9 @@ function treffer() {
   const anlegen = zutat ? '' : '<h2>Nicht dabei?</h2><div class="anlegen"><button data-tu="bearbeite" data-art="lebensmittel">Lebensmittel anlegen</button><button data-tu="bearbeite" data-art="gericht">Gericht zusammenstellen</button></div>';
   if (!ort.such.trim()) {
     const liste = [...zuletzt].map(([code, menge]) => [finde(code), menge]).filter(([l]) => erlaubt(l)).slice(0, ZULETZT);
-    return liste.length ? `<p class="s je100"><b>Zuletzt gegessen</b><span>Kalorien je 100 g</span></p>${liste.map(([l, menge]) => zeileTreffer(l, menge)).join('')}${anlegen}`
+    const zu = localStorage.getItem(ZULETZT_ZU) === 'ja';
+    return liste.length ? `<section class="mahl"><h2><button class="zeile" data-tu="klappeZuletzt" aria-expanded="${!zu}"><span><b>Zuletzt gegessen</b><small>${liste.length === 1 ? '1 Lebensmittel' : `${liste.length} Lebensmittel`}</small></span>${PFEIL}</button></h2></section>
+      ${zu ? '' : `<div class="darin"><p class="s je100"><span></span><span>Kalorien je 100 g</span></p>${liste.map(([l, menge]) => zeileTreffer(l, menge)).join('')}</div>`}${anlegen}`
       : `<div class="leer"><h2>Such ein Lebensmittel</h2><p>${bls.length.toLocaleString('de-DE')} Grundlebensmittel und Gerichte stehen bereit.</p></div>${anlegen}`;
   }
   const alle = [...L.suche([...eigenes.gerichte.map(alsGericht), ...eigenes.lebensmittel.map(alsLebensmittel)].filter(erlaubt), ort.such), ...L.suche(bls, ort.such)];
@@ -553,6 +556,12 @@ const AKTIONEN = {
     if (ort.offen && ort.ansicht === 'suche') $('#menge').select();
     else $(`[data-id="${id}"]`).focus({ preventScroll: true });
     $('.offen')?.scrollIntoView({ block: 'nearest' });
+  },
+  klappeZuletzt() {
+    localStorage.setItem(ZULETZT_ZU, localStorage.getItem(ZULETZT_ZU) === 'ja' ? 'nein' : 'ja');
+    ort.offen = null;
+    $('#treffer').innerHTML = treffer();
+    $('[data-tu=klappeZuletzt]').focus({ preventScroll: true });
   },
   klappeMahlzeit({ m }) {
     if (!offeneMahlzeiten.delete(m)) offeneMahlzeiten.add(m);
