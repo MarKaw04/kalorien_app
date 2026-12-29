@@ -58,7 +58,7 @@ body:has(.unten){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 section{scroll-margin:16px 0 104px}
 .summe .kcal{margin-top:0}
 .luecke{margin-top:4px}dd.s{font:400 14px/20px Barlow,sans-serif}
-.mahl{display:flex;justify-content:space-between;align-items:baseline;margin:32px 0 8px}
+.mahlzeiten{margin-top:32px}.mahl{margin:0 0 8px}.mahl h2{font-size:18px;line-height:24px;color:var(--ink)}.nichts.mahl{padding:8px 16px;font-size:14px;line-height:20px}.darin{padding-left:16px;margin-bottom:24px}
 .nichts{color:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
 .kopf{display:flex;align-items:center}.kopf .rund{margin-right:12px}
 .einstellungen{margin:4px 16px 16px;padding:12px;border:1px solid var(--edge);border-radius:12px}

@@ -20,6 +20,7 @@ let eigenes = null; // { lebensmittel, gerichte, zuletzt } aus der Datenbank
 let einstellungen = null; // { athlet, ziele, vorlieben }
 let tagesdaten = null; // Sport und Gewicht des gezeigten Tages, null beim Laden
 let eintraege = null; // Einträge des gezeigten Tages, null beim Laden
+let offeneMahlzeiten = new Set(); // welche Mahlzeiten des gezeigten Tages aufgeklappt sind
 let messungen = null; // für den Gewichtsverlauf, ein Fehler, wenn das Laden scheitert, null beim Laden
 let tagFehler = null; // warum der Tag nicht geladen wurde
 let ort = null; // was gerade zu sehen und eingetippt ist
@@ -157,12 +158,15 @@ const nichtErreichbar = (fehler) => seite('<h1>Kalorien</h1>', `<div class="leer
   <button class="haupt breit" data-tu="neuLaden">Noch einmal versuchen</button>`);
 
 const nichtGeladen = () => `<div class="leer"><h2>Der Tag lässt sich nicht laden</h2><p>${h(klartext(tagFehler))}</p></div><button class="breit" data-tu="ladeTag">Noch einmal versuchen</button>`;
+function mahlzeitInhalt([m, name]) {
+  const liste = eintraege.filter((e) => e.mahlzeit === m), offen = offeneMahlzeiten.has(m);
+  if (!liste.length) return `<div class="nichts mahl"><h2>${name}</h2>Noch nichts eingetragen</div>`;
+  return `<section class="mahl" id="mahl-${m}"><h2><button class="zeile" data-tu="klappeMahlzeit" data-m="${m}" aria-expanded="${offen}"><span><b>${name}</b><small>${liste.length} ${liste.length === 1 ? 'Eintrag' : 'Einträge'}</small></span>
+    <span class="je"><b>${zahl(R.summe(liste).werte.kcal)}</b> kcal</span>${PFEIL}</button></h2></section>${offen ? `<div class="darin">${liste.map(zeileEintrag).join('')}</div>` : ''}`;
+}
 const tagInhalt = () => (tagFehler ? nichtGeladen()
   : !eintraege ? GRAU.repeat(5)
-    : `${tagesstand()}${MAHLZEITEN.map(([m, name]) => {
-      const liste = eintraege.filter((e) => e.mahlzeit === m);
-      return `<div class="mahl"><h2>${name}</h2>${liste.length ? `<span class="je"><b>${zahl(R.summe(liste).werte.kcal)}</b> kcal</span>` : ''}</div>${liste.map(zeileEintrag).join('') || nichts('Noch nichts eingetragen')}`;
-    }).join('')}`);
+    : `${tagesstand()}<div class="mahlzeiten">${MAHLZEITEN.map(mahlzeitInhalt).join('')}</div>`);
 const ANSICHTEN = {
   tag: () => seite(`<div class="reihe"><button class="rund" data-tu="tag" data-n="-1" aria-label="Vorheriger Tag">${ZURUECK}</button>
       <label class="datum"><b>${tagName(ort.tag)}</b><small>${tagText(ort.tag)}</small><input type="date" id="datum" value="${ort.tag}" aria-label="Tag wählen"></label>
@@ -491,6 +495,7 @@ async function ladeVerlauf() {
 }
 function waehleTag(tag) {
   Object.assign(ort, LEER, { tag });
+  offeneMahlzeiten = new Set();
   return ladeTag();
 }
 const offener = () => eintraege.find((e) => e.id === ort.offen);
@@ -552,6 +557,12 @@ const AKTIONEN = {
     else $(`[data-id="${id}"]`).focus({ preventScroll: true });
     $('.offen')?.scrollIntoView({ block: 'nearest' });
   },
+  klappeMahlzeit({ m }) {
+    if (!offeneMahlzeiten.delete(m)) offeneMahlzeiten.add(m);
+    if (offener()?.mahlzeit === m) Object.assign(ort, LEER);
+    zeige();
+    $(`[data-tu=klappeMahlzeit][data-m=${m}]`).focus({ preventScroll: true });
+  },
   portion({ g: menge }) { $('#menge').value = menge; $('#menge').dispatchEvent(new Event('input', { bubbles: true })); },
   menue() { ort.menue = !ort.menue; zeige(); $('[data-tu=menue]').focus({ preventScroll: true }); $('.offen').scrollIntoView({ block: 'nearest' }); },
   async verschiebe({ m }, knopf) {
@@ -559,6 +570,7 @@ const AKTIONEN = {
     if (m !== e.mahlzeit) {
       if (!await speichere(knopf, () => S.aendereEintrag(db, e.id, { mahlzeit: m }))) return;
       e.mahlzeit = m;
+      offeneMahlzeiten.add(m);
     }
     Object.assign(ort, LEER);
     zeige();
@@ -648,6 +660,7 @@ const FORMULARE = {
       const e = { id: ort.neueId, tag: ort.tag, mahlzeit: ort.mahlzeit, name: l.name, gramm: menge, ...L.fuerGramm(l, menge), code: l.code };
       if (!await speichere(knopf, () => S.trageEin(db, { ...e, art: l.art ?? 'bls' }))) return;
       eintraege.push(e);
+      offeneMahlzeiten.add(e.mahlzeit);
       eigenes.zuletzt.unshift({ code: l.code, gramm: menge });
     }
     Object.assign(ort, { such: '', offen: null, letzter: `${l.name}, ${g(menge)}` });
@@ -775,6 +788,7 @@ async function starte() {
     eigenes = geladen;
     einstellungen = eingestellt;
     stapel = [];
+    offeneMahlzeiten = new Set();
     if (history.state?.tiefe) history.go(-history.state.tiefe); // Reste von vor dem Neuladen
     ort = { ansicht: einstellungen.ziele.length ? 'tag' : 'start', tag: heute(), ...LEER };
     ort.gestartet = ort.tag;
